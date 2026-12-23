@@ -26,15 +26,15 @@ function validWay(text, n) {
   return { text: result.canonical, uses: result.used };
 }
 
-export function load() {
+/**
+ * Turn anything that claims to be a page (what the browser saved, or a file
+ * someone loaded) into a clean one. Sums that don't hold up are dropped.
+ * @returns a state, or null if it isn't a page at all
+ */
+export function cleanPage(saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+  if (saved.lines !== undefined && (typeof saved.lines !== 'object' || saved.lines === null)) return null;
   const state = freshState();
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY));
-  } catch {
-    return state;
-  }
-  if (!saved || typeof saved !== 'object') return state;
 
   state.rules = completeRules(saved.rules);
   const max = Number(saved.max);
@@ -53,10 +53,68 @@ export function load() {
         ways.push(valid);
       }
     }
-    const shown = validWay(line.shown && line.shown.text, n);
-    if (ways.length || shown) state.lines[n] = { ways, shown };
+    const shown = ways.length ? null : validWay(line.shown && line.shown.text, n);
+    if (ways.length || shown) {
+      state.lines[n] = { ways, shown };
+      state.max = Math.max(state.max, Math.ceil(n / PAGE_STEP) * PAGE_STEP);
+    }
   }
   return state;
+}
+
+export function load() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY));
+  } catch {
+    return freshState();
+  }
+  return cleanPage(saved) || freshState();
+}
+
+// ---------- a page as a file, for backing up or moving to another device ----------
+
+const FILE_MARK = 'four-fours';
+
+export function exportPage(state) {
+  return {
+    app: FILE_MARK,
+    version: 1,
+    saved: new Date().toISOString(),
+    max: state.max,
+    rules: state.rules,
+    lines: state.lines,
+  };
+}
+
+/**
+ * Add a loaded page to the one already here. Nothing is ever removed: sums the
+ * player doesn't have are added, the rest are counted as already there. The
+ * file's house rules are only taken up if the page here was empty.
+ * @returns {{ added: number, already: number } | null} null if the file isn't a page
+ */
+export function mergePage(state, file) {
+  const page = file && file.app === FILE_MARK ? cleanPage(file) : null;
+  if (!page) return null;
+  const wasEmpty = Object.keys(state.lines).length === 0;
+  let added = 0;
+  let already = 0;
+  for (const [key, theirs] of Object.entries(page.lines)) {
+    const mine = state.lines[key] || { ways: [], shown: null };
+    for (const way of theirs.ways) {
+      if (mine.ways.some((own) => own.text === way.text)) already += 1;
+      else {
+        mine.ways.push(way);
+        added += 1;
+      }
+    }
+    if (mine.ways.length) mine.shown = null;
+    else if (!mine.shown) mine.shown = theirs.shown;
+    state.lines[key] = mine;
+  }
+  state.max = Math.max(state.max, page.max);
+  if (wasEmpty) state.rules = page.rules;
+  return { added, already };
 }
 
 /** @returns {boolean} false when the browser refused to save */

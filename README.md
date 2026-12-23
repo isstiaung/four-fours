@@ -27,6 +27,11 @@ line under it, and the page remembers all of them.
   sum straight away and can write it on their own page. "Share my score" does
   the same for the total. A name is optional; if given, it travels in the link.
   Nothing is sent to a server: the number and the sum are in the address.
+- **Your page is kept in the browser**, on that device only, with no account
+  and no sync. Under "House rules", "Save my page to a file" makes a backup,
+  and "Load a page from a file" adds a saved page to the one in front of you
+  without removing anything. That is also how to carry a page from one device,
+  or one address, to another.
 - **Dirac mode** allows logarithms. With logs and square roots, any whole
   number can be made: stack that many square roots on a 4, then take two logs.
   It is off until you switch it on.

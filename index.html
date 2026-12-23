@@ -140,10 +140,23 @@
         </p>
       </div>
       <p class="sheet-note" id="reach" aria-live="polite"></p>
+      <div class="backup">
+        <h3>Your page</h3>
+        <p class="sheet-note">
+          Your page is kept in this browser, on this device only. Save it to a file to back it up,
+          or to carry it to another device.
+        </p>
+        <p>
+          <button type="button" class="link" id="save-page">Save my page to a file</button>
+          <button type="button" class="link" id="load-page">Load a page from a file</button>
+        </p>
+        <input type="file" id="load-file" accept=".json,application/json" hidden />
+        <p class="status" id="backup-status" role="status"></p>
+      </div>
       <div class="fresh">
         <button type="button" class="link danger" id="fresh">Start a fresh page</button>
         <span class="fresh-confirm" id="fresh-confirm" hidden>
-          This rubs out every line.
+          This rubs out every line, for good unless you have saved it to a file.
           <button type="button" class="link danger" id="fresh-yes">Rub it all out</button>
           <button type="button" class="link" id="fresh-no">Keep my page</button>
         </span>

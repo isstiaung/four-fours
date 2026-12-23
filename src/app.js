@@ -4,7 +4,17 @@ import { check } from './evaluate.js';
 import { normalize } from './parser.js';
 import { RULES, PRESETS } from './rules.js';
 import { sumHTML, spoken, RADICAL, GAMMA } from './format.js';
-import { load, save, readLine, tally, FIRST_PAGE, LAST_LINE, PAGE_STEP } from './store.js';
+import {
+  load,
+  save,
+  readLine,
+  tally,
+  exportPage,
+  mergePage,
+  FIRST_PAGE,
+  LAST_LINE,
+  PAGE_STEP,
+} from './store.js';
 import { answersFor } from './hints.js';
 import { cleanName, sumLink, scoreLink, sumMessage, scoreMessage, readShared } from './share.js';
 import { drawPicture } from './picture.js';
@@ -71,6 +81,10 @@ const el = {
   freshConfirm: $('fresh-confirm'),
   freshYes: $('fresh-yes'),
   freshNo: $('fresh-no'),
+  savePage: $('save-page'),
+  loadPage: $('load-page'),
+  loadFile: $('load-file'),
+  backupStatus: $('backup-status'),
   shareScore: $('share-score'),
   shareLast: $('share-last'),
   share: $('share'),
@@ -629,6 +643,51 @@ function freshPage() {
   window.scrollTo({ top: 0 });
 }
 
+// ---------- backing the page up to a file ----------
+
+function savePageToFile() {
+  const name = `four-fours-page-${new Date().toISOString().slice(0, 10)}.json`;
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(exportPage(state), null, 2)], { type: 'application/json' }),
+  );
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  el.rules.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  el.backupStatus.textContent = `Saved ${plural(tally(state).sums, 'sum')} as ${name}. Look in your downloads.`;
+  el.backupStatus.dataset.tone = 'good';
+}
+
+async function loadPageFromFile(file) {
+  let result = null;
+  try {
+    if (file.size <= 5_000_000) result = mergePage(state, JSON.parse(await file.text()));
+  } catch {
+    result = null;
+  }
+  if (!result) {
+    el.backupStatus.textContent = 'That file isn’t a Four Fours page.';
+    el.backupStatus.dataset.tone = 'warn';
+    return;
+  }
+  hintStep = 0;
+  hintText = '';
+  persist();
+  renderRules();
+  renderLines();
+  renderKeys();
+  renderDesk();
+  refreshReach();
+  const had = result.already ? ` ${plural(result.already, 'sum')} ${result.already === 1 ? 'was' : 'were'} already on your page.` : '';
+  el.backupStatus.textContent = result.added
+    ? `Added ${plural(result.added, 'sum')} from the file.${had}`
+    : `Nothing new in that file.${had}`;
+  el.backupStatus.dataset.tone = 'good';
+}
+
 // ---------- sharing ----------
 
 const NAME_KEY = 'four-fours:name';
@@ -958,9 +1017,18 @@ function start() {
   el.sharedKeep.addEventListener('click', keepShared);
   el.sharedClose.addEventListener('click', () => el.shared.close());
 
+  el.savePage.addEventListener('click', savePageToFile);
+  el.loadPage.addEventListener('click', () => el.loadFile.click());
+  el.loadFile.addEventListener('change', () => {
+    const [file] = el.loadFile.files;
+    if (file) loadPageFromFile(file);
+    el.loadFile.value = ''; // so the same file can be chosen again
+  });
+
   el.openRules.addEventListener('click', () => {
     el.freshConfirm.hidden = true;
     el.fresh.hidden = false;
+    el.backupStatus.textContent = '';
     el.rules.showModal();
     refreshReach();
   });
