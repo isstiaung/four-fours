@@ -3,6 +3,7 @@
 import { check } from './evaluate.js';
 import { normalize } from './parser.js';
 import { RULES, PRESETS, rulesKey } from './rules.js';
+import { KEY_GUIDE, guideFor, guideUnder } from './guide.js';
 import { sumHTML, spoken, RADICAL, GAMMA } from './format.js';
 import {
   load,
@@ -70,6 +71,13 @@ const el = {
   status: $('status'),
   ways: $('ways'),
   keys: $('keys'),
+  keyNote: $('key-note'),
+  openHowto: $('open-howto'),
+  nudge: $('nudge'),
+  nudgeHowto: $('nudge-howto'),
+  howto: $('howto'),
+  howtoEg: $('howto-eg'),
+  guideList: $('guide-list'),
   commit: $('commit'),
   rules: $('rules'),
   ruleList: $('rule-list'),
@@ -218,6 +226,7 @@ function renderFurniture() {
   el.score.setAttribute('aria-label', [`${found} of ${total} numbers found`, ...notes].join(', '));
 
   el.modeNote.hidden = !state.rules.log;
+  el.nudge.hidden = howtoSeen || sums > 0;
 
   if (state.max >= LAST_LINE) {
     el.more.hidden = true;
@@ -509,6 +518,7 @@ function commit() {
   line.ways.push({ text: result.canonical, uses: result.used });
   line.shown = null;
   state.lines[n] = line;
+  rememberHowtoSeen(); // anyone who has written a sum knows how to play
 
   text = '';
   caret = 0;
@@ -625,9 +635,195 @@ function renderRules() {
 }
 
 function renderKeys() {
+  hideKeyNote();
+  // A key that is switched off stays pressable, so that it can say why it does nothing.
   for (const key of el.keys.querySelectorAll('[data-rule]')) {
-    key.disabled = key.dataset.rule.split(' ').every((id) => !state.rules[id]);
+    const off = key.dataset.rule.split(' ').every((id) => !state.rules[id]);
+    key.setAttribute('aria-disabled', String(off));
   }
+}
+
+// ---------- what the keys do ----------
+
+const HOWTO_KEY = 'four-fours:howto';
+const HOLD_MS = 400; // how long a finger rests on a key before its note comes up
+const HOVER_MS = 500;
+const NOTE_STAYS_MS = 4000; // how long a note stays once the finger has lifted
+const WORKED_EXAMPLE = { text: '4×4+4÷4', makes: 17 };
+
+let howtoSeen = readHowtoSeen();
+let noteKey = null; // the key whose note is showing
+let noteTimer = 0;
+let hoverTimer = 0;
+let hold = null; // { x, y, timer, shown }: a finger resting on a key
+let skipClick = false; // the press that brought a note up types nothing
+
+function readHowtoSeen() {
+  try {
+    return localStorage.getItem(HOWTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberHowtoSeen() {
+  if (howtoSeen) return;
+  howtoSeen = true;
+  try {
+    localStorage.setItem(HOWTO_KEY, '1');
+  } catch {
+    // It will be offered again next time, which does no harm.
+  }
+}
+
+const isOff = (key) => key.getAttribute('aria-disabled') === 'true';
+
+/** @param full  the How to play sheet has room for the longer explanations */
+function exampleHTML(eg, full = false) {
+  const says = [eg.says, full ? eg.more : null].filter(Boolean).join(': ');
+  return (
+    `<span class="eg"><span class="expr" role="img" aria-label="${spoken(eg.text)}">${sumHTML(eg.text)}</span>` +
+    (eg.makes ? `<span class="eg-makes"> = ${eg.makes}</span>` : '') +
+    (says ? `<span class="eg-says">${says}</span>` : '') +
+    '</span>'
+  );
+}
+
+function showKeyNote(key, staysFor = 0) {
+  const entry = guideFor(key.dataset.key);
+  if (!entry) return;
+  clearTimeout(noteTimer);
+  const { off, examples } = guideUnder(entry, state.rules);
+  const note = el.keyNote;
+  note.innerHTML =
+    `<strong class="key-note-name">${entry.name}</strong>` +
+    (off ? `<span class="key-note-off">${off}</span>` : '') +
+    `<span>${entry.does}</span>` +
+    examples.map((eg) => exampleHTML(eg)).join('');
+  note.hidden = false;
+  note.classList.remove('is-below');
+  if (noteKey) noteKey.removeAttribute('aria-describedby');
+  noteKey = key;
+  key.setAttribute('aria-describedby', note.id);
+
+  // Above the key and pointing at it, kept inside the keypad from side to side.
+  const middle = key.offsetLeft + key.offsetWidth / 2;
+  const left = Math.max(0, Math.min(middle - note.offsetWidth / 2, el.keys.clientWidth - note.offsetWidth));
+  note.style.left = `${left}px`;
+  note.style.setProperty('--point', `${Math.max(12, Math.min(middle - left, note.offsetWidth - 12))}px`);
+  note.style.top = '';
+  note.style.bottom = `${el.keys.clientHeight - key.offsetTop + 9}px`;
+  if (note.getBoundingClientRect().top < 4) {
+    // no room above: hang it under the key instead
+    note.classList.add('is-below');
+    note.style.bottom = '';
+    note.style.top = `${key.offsetTop + key.offsetHeight + 9}px`;
+  }
+
+  if (staysFor) noteTimer = setTimeout(hideKeyNote, staysFor);
+}
+
+function hideKeyNote() {
+  clearTimeout(noteTimer);
+  clearTimeout(hoverTimer);
+  if (!noteKey) return;
+  noteKey.removeAttribute('aria-describedby');
+  noteKey = null;
+  el.keyNote.hidden = true;
+}
+
+function endHold() {
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  if (hold.shown) {
+    noteTimer = setTimeout(hideKeyNote, NOTE_STAYS_MS);
+    // The click that follows this press, if the browser sends one, must not type.
+    setTimeout(() => {
+      skipClick = false;
+    }, 350);
+  }
+  hold = null;
+}
+
+function wireKeyNotes() {
+  // Any press puts the last note away, wherever it lands.
+  document.addEventListener('pointerdown', hideKeyNote, true);
+
+  el.keys.addEventListener('pointerdown', (event) => {
+    const key = event.target.closest('[data-key]');
+    skipClick = false;
+    // The mouse gets its note by resting on a key; a finger gets it by holding one.
+    if (!key || event.pointerType === 'mouse') return;
+    const press = { x: event.clientX, y: event.clientY, shown: false, timer: 0 };
+    press.timer = setTimeout(() => {
+      press.shown = true;
+      skipClick = true;
+      showKeyNote(key);
+    }, HOLD_MS);
+    hold = press;
+  });
+  el.keys.addEventListener('pointermove', (event) => {
+    // A finger that slides away was not holding the key.
+    if (hold && !hold.shown && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 12) endHold();
+  });
+  window.addEventListener('pointerup', endHold);
+  window.addEventListener('pointercancel', endHold);
+  // A long press must not bring up the browser's own menu.
+  el.keys.addEventListener('contextmenu', (event) => {
+    if (hold || skipClick) event.preventDefault();
+  });
+
+  el.keys.addEventListener('pointerover', (event) => {
+    const key = event.target.closest('[data-key]');
+    if (!key || event.pointerType !== 'mouse' || event.buttons) return;
+    if (key.contains(event.relatedTarget)) return; // moving about inside the same key
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => showKeyNote(key), HOVER_MS);
+  });
+  el.keys.addEventListener('pointerout', (event) => {
+    const key = event.target.closest('[data-key]');
+    if (!key || event.pointerType !== 'mouse' || key.contains(event.relatedTarget)) return;
+    hideKeyNote();
+  });
+
+  // Someone moving through the keys with Tab gets the note for the key they are on.
+  el.keys.addEventListener('focusin', (event) => {
+    const key = event.target.closest('[data-key]');
+    if (key && key.matches(':focus-visible')) showKeyNote(key);
+  });
+  el.keys.addEventListener('focusout', hideKeyNote);
+}
+
+function renderGuide() {
+  const caps = new Map([...el.keys.querySelectorAll('[data-key]')].map((key) => [key.dataset.key, key]));
+  el.guideList.innerHTML = KEY_GUIDE.map((item) => {
+    const { entry, off, examples } = guideUnder(item, state.rules);
+    const drawn = entry.keys
+      .map((id) => caps.get(id))
+      .filter(Boolean)
+      .map((key) => `<span class="cap ${key.className}" aria-hidden="true">${key.innerHTML}</span>`)
+      .join('');
+    return (
+      `<li class="guide-row${off ? ' is-off' : ''}"><span class="guide-caps">${drawn}</span>` +
+      `<span class="guide-text"><strong class="guide-name">${entry.name}</strong>` +
+      (off ? `<span class="guide-off">${off}</span>` : '') +
+      `<span>${entry.does}</span>` +
+      examples.map((eg) => exampleHTML(eg, true)).join('') +
+      '</span></li>'
+    );
+  }).join('');
+}
+
+function openHowto() {
+  hideKeyNote();
+  renderGuide();
+  el.howtoEg.innerHTML =
+    `<span class="expr" role="img" aria-label="${spoken(WORKED_EXAMPLE.text)}">${sumHTML(WORKED_EXAMPLE.text)}</span>` +
+    `<span>= ${WORKED_EXAMPLE.makes}</span>${TICK}`;
+  rememberHowtoSeen();
+  renderFurniture();
+  el.howto.showModal();
+  el.howto.scrollTop = 0;
 }
 
 let reachTicket = 0;
@@ -936,6 +1132,7 @@ function onKeydown(event) {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (document.querySelector('dialog[open]')) return;
   const { key } = event;
+  if (key !== 'Tab' && key !== 'Shift') hideKeyNote(); // typing puts a key's note away
   const control = event.target.closest ? event.target.closest('button, a, input, select, textarea') : null;
   if (control && (key === 'Enter' || key === ' ')) return;
   const writing = !control || control === el.editor;
@@ -1034,9 +1231,18 @@ function start() {
 
   // Keys must not take focus, or Enter would press the key again instead of writing the sum down.
   el.keys.addEventListener('mousedown', (event) => event.preventDefault());
+  wireKeyNotes();
   el.keys.addEventListener('click', (event) => {
     const key = event.target.closest('[data-key]');
-    if (!key || key.disabled) return;
+    if (!key) return;
+    if (skipClick && event.detail > 0) {
+      skipClick = false; // this press was held to read the note
+      return;
+    }
+    if (isOff(key)) {
+      showKeyNote(key, NOTE_STAYS_MS); // it does nothing, so say why
+      return;
+    }
     pressKey(key.dataset.key);
     // A tap or click (not Enter on a key someone tabbed to) hands the keyboard to the writing line.
     if (event.detail > 0) focusEditor();
@@ -1066,7 +1272,9 @@ function start() {
   });
   el.shareSend.addEventListener('click', sendShare);
   el.shareLink.addEventListener('focus', () => el.shareLink.select());
-  for (const sheet of [el.share, el.shared]) {
+  el.openHowto.addEventListener('click', openHowto);
+  el.nudgeHowto.addEventListener('click', openHowto);
+  for (const sheet of [el.share, el.shared, el.howto]) {
     sheet.addEventListener('click', (event) => {
       if (event.target === sheet) sheet.close(); // a click on the backdrop
     });

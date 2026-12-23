@@ -17,6 +17,9 @@ line under it, and the page remembers all of them.
 - **Hints** come in three steps: whether it can be done, which operations one
   way uses, and finally a way pencilled in. A pencilled line only counts once
   you find a different way yourself.
+- **What the keys do:** press and hold any key on the keypad, or rest the
+  mouse on it, and a note says what it does, with an example. The "?" in the
+  top corner opens "How to play", which explains every key in one place.
 - **Past 100:** add lines at the foot of the page, 100 at a time, up to 1000.
 - **House rules:** plus, minus, times, divide and brackets are always allowed.
   Joined 4s (44), decimals (.4), repeating decimals, powers, square roots,
@@ -73,6 +76,7 @@ Progress is saved in the browser, per address. A page filled in on
     src/evaluate.js     works a tree out exactly, and checks it against the rules
     src/solver.js       finds a way to make each number, for hints
     src/format.js       draws a sum the way it is written by hand
+    src/guide.js        what each key does, for the notes and "How to play"
     src/store.js        what is saved in the browser
     src/share.js        share links and text, and reading a link someone sent
     src/picture.js      draws the shareable picture on a canvas

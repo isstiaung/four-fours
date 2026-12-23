@@ -19,8 +19,14 @@
       <header class="masthead">
         <p class="score" id="score" aria-live="polite"></p>
         <p class="date" id="date"></p>
+        <button type="button" class="help" id="open-howto" aria-label="How to play">
+          <span aria-hidden="true">?</span>
+        </button>
         <h1>The Four Fours Game</h1>
         <p class="brief" id="brief">Make every number from 0 to 100 using exactly four 4s.</p>
+        <p class="nudge" id="nudge" hidden>
+          <button type="button" id="nudge-howto">New here? See how to play</button>
+        </p>
         <p class="tools">
           <button type="button" class="link" id="open-rules">House rules</button>
           <button type="button" class="link" id="share-score">Share my score</button>
@@ -78,6 +84,7 @@
           <ul class="ways" id="ways" hidden></ul>
 
           <div class="keys" id="keys">
+            <div class="key-note" id="key-note" role="tooltip" hidden></div>
             <button type="button" data-key="4">4</button>
             <button type="button" data-key="." data-rule="decimal" aria-label="Decimal point"><b class="dot">.</b></button>
             <button type="button" data-key="…" data-rule="repeating" aria-label="Repeating decimal">
@@ -160,6 +167,33 @@
           <button type="button" class="link danger" id="fresh-yes">Rub it all out</button>
           <button type="button" class="link" id="fresh-no">Keep my page</button>
         </span>
+      </div>
+    </dialog>
+
+    <dialog class="sheet" id="howto" aria-labelledby="howto-title">
+      <form method="dialog" class="sheet-head">
+        <h2 id="howto-title">How to play</h2>
+        <button class="link" value="close">Done</button>
+      </form>
+      <p class="sheet-note">
+        Make each number on the page with a sum that uses exactly four 4s, no more and no fewer.
+      </p>
+      <p class="howto-eg" id="howto-eg"></p>
+      <p class="sheet-note">
+        Write a sum with the keys. When it makes a whole number, press Write it down and it goes
+        on that number’s line. Pick a line on the page to go after that number, or to ask for a
+        hint.
+      </p>
+      <div class="guide">
+        <h3>The keys</h3>
+        <p class="sheet-note on-touch">On the keypad, press and hold any key to see its note.</p>
+        <p class="sheet-note on-mouse">On the keypad, rest the mouse on any key to see its note.</p>
+        <ul class="guide-list" id="guide-list"></ul>
+        <p class="sheet-note on-mouse">
+          On a computer keyboard: <kbd>*</kbd> or <kbd>x</kbd> for times, <kbd>/</kbd> for divide,
+          <kbd>s</kbd> for a square root, <kbd>g</kbd> for gamma, <kbd>l</kbd> for log and
+          <kbd>~</kbd> for a repeating decimal. <kbd>Enter</kbd> writes the sum down.
+        </p>
       </div>
     </dialog>
 

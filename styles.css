@@ -114,12 +114,13 @@ button {
 
 .masthead {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'score date'
-    'title title'
-    'brief brief'
-    'tools tools';
+    'score date help'
+    'title title title'
+    'brief brief brief'
+    'nudge nudge nudge'
+    'tools tools tools';
   align-items: start;
   padding: 1rem 0 0.75rem;
   border-bottom: 1px solid var(--rule);
@@ -168,6 +169,63 @@ button {
   padding-top: 0.7rem;
   font: 1.125rem/1.2 var(--hand);
   color: var(--graphite);
+  text-align: right;
+}
+
+/* a question mark ringed in pen, in the corner of the page */
+.help {
+  grid-area: help;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0.1rem -0.45rem 0 0.2rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.help span {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding-top: 0.2rem;
+  border: 2px solid var(--ink);
+  border-radius: 52% 48% 55% 45% / 48% 54% 46% 52%;
+  font: 700 1.25rem/1 var(--hand);
+  color: var(--ink);
+  transform: rotate(5deg);
+}
+
+.help:active span {
+  background: var(--marker);
+}
+
+@media (hover: hover) {
+  .help:hover span {
+    background: var(--marker);
+  }
+}
+
+/* for a first visit: a line run over with the highlighter */
+.nudge {
+  grid-area: nudge;
+  justify-self: center;
+  margin-top: 0.5rem;
+}
+
+.nudge button {
+  min-height: 2.75rem;
+  padding: 0 0.3rem;
+  background: linear-gradient(transparent 26%, var(--marker) 26%, var(--marker) 78%, transparent 78%);
+  border: 0;
+  font-size: 0.9375rem;
+  color: var(--print);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 h1 {
@@ -698,6 +756,7 @@ h1 {
 }
 
 .keys {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.375rem;
@@ -718,20 +777,121 @@ h1 {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.keys button:active:not(:disabled) {
+.keys button:active:not([aria-disabled='true']) {
   background: var(--marker);
   border-bottom-width: 1px;
   transform: translateY(1px);
 }
 
-.keys button:disabled {
+/* Switched off in the house rules. Still pressable, so it can say why. */
+.keys button[aria-disabled='true'] {
   opacity: 0.32;
   cursor: default;
 }
 
-.keys svg {
+/* ---------- what a key does: a sticky note above it ---------- */
+
+.key-note {
+  --note: color-mix(in srgb, var(--marker) 58%, white);
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 0.2rem;
+  width: max-content;
+  max-width: min(17rem, 100%);
+  padding: 0.55rem 0.7rem 0.6rem;
+  background: var(--note);
+  color: var(--print);
+  border-radius: 2px;
+  box-shadow:
+    0 1px 1px rgb(34 38 45 / 0.14),
+    0 12px 20px -10px rgb(34 38 45 / 0.5);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  transform: rotate(-1deg);
+  transform-origin: var(--point, 50%) 100%;
+}
+
+.key-note::after {
+  content: '';
+  position: absolute;
+  left: var(--point, 50%);
+  bottom: -7px;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-bottom-width: 0;
+  border-top-color: var(--note);
+}
+
+.key-note.is-below {
+  transform-origin: var(--point, 50%) 0;
+}
+
+.key-note.is-below::after {
+  bottom: auto;
+  top: -7px;
+  border-width: 0 7px 7px;
+  border-top-color: transparent;
+  border-bottom-color: var(--note);
+}
+
+.key-note-name {
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+.key-note-off {
+  font-weight: 700;
+  color: var(--red-text);
+}
+
+.eg {
+  display: block;
+}
+
+.eg .expr,
+.eg-makes {
+  font: 1.25rem/1.3 var(--hand);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.eg-says {
+  margin-left: 0.35rem;
+  color: var(--graphite);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .key-note {
+    animation: note-in 0.12s ease-out;
+  }
+
+  @keyframes note-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px) rotate(-1deg) scale(0.96);
+    }
+  }
+
+  .key-note.is-below {
+    animation-name: note-in-below;
+  }
+
+  @keyframes note-in-below {
+    from {
+      opacity: 0;
+      transform: translateY(-5px) rotate(-1deg) scale(0.96);
+    }
+  }
+}
+
+.keys svg,
+.cap svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -740,7 +900,8 @@ h1 {
   margin-top: -0.3rem;
 }
 
-.keys .dot {
+.keys .dot,
+.cap .dot {
   font-size: 2rem;
   line-height: 0.6;
 }
@@ -760,7 +921,8 @@ h1 {
   height: 1.1rem;
 }
 
-.keys .key-word {
+.keys .key-word,
+.cap.key-word {
   font-size: 1.25rem;
 }
 
@@ -912,6 +1074,125 @@ h1 {
 .credit a {
   color: var(--ink);
   text-underline-offset: 0.2em;
+}
+
+/* ---------- how to play ---------- */
+
+.howto-eg {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  padding: 0.35rem 0 0.1rem;
+  border-bottom: 1px solid var(--rule);
+  font: 1.625rem/1.3 var(--hand);
+  color: var(--ink);
+}
+
+.howto-eg .tick {
+  margin-left: 0.2rem;
+}
+
+.howto-eg + .sheet-note {
+  margin-top: 0.75rem;
+}
+
+.guide {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.guide h3 {
+  margin: 0;
+  font: 700 1.375rem/1.2 var(--hand);
+  color: var(--ink);
+}
+
+.guide-list {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+}
+
+.guide-row {
+  display: grid;
+  grid-template-columns: 2.45rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: start;
+  padding: 0.6rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.guide-caps {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.cap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.45rem;
+  height: 2.45rem;
+  padding-top: 0.3rem;
+  background: var(--card);
+  border: 1px solid var(--key-edge);
+  border-bottom-width: 2px;
+  border-radius: 0.5rem;
+  font: 1.375rem/1 var(--hand);
+  color: var(--print);
+}
+
+.guide-row.is-off .cap {
+  opacity: 0.4;
+}
+
+.guide-text {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.guide-name {
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.guide-off {
+  font-weight: 700;
+  color: var(--red-text);
+}
+
+.guide .eg-says {
+  color: var(--quiet);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.3em;
+  background: var(--card);
+  border: 1px solid var(--key-edge);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  font: 0.8125rem/1.5 var(--type);
+  text-align: center;
+}
+
+/* which line about the keypad to show: one for fingers, one for a mouse */
+.on-mouse {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .on-mouse {
+    display: block;
+  }
+
+  .on-touch {
+    display: none;
+  }
 }
 
 .backup {
