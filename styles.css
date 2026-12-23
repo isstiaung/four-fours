@@ -1,0 +1,1011 @@
+/*
+  Four Fours: a ruled exercise-book page.
+
+  Blue ballpoint  what the player wrote
+  Grey pencil     what was on the page already, and anything a hint filled in
+  Red pen         the margin line, ticks and the score
+  Yellow marker   the line being looked for
+*/
+
+@font-face {
+  font-family: 'Kalam';
+  src: url('fonts/kalam-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Kalam';
+  src: url('fonts/kalam-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Andika';
+  src: url('fonts/andika-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Andika';
+  src: url('fonts/andika-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --paper: #f8faf8;
+  --card: #ffffff;
+  --rule: #c5d6ec;
+  --margin: #e58b90;
+  --ink: #1d3f9e;
+  --graphite: #5c6169;
+  --print: #22262d;
+  --quiet: #666c75;
+  --red: #cf2f2b;
+  --red-text: #b3261e;
+  --marker: #ffe867;
+  --key-edge: #cdd5e0;
+
+  --hand: 'Kalam', 'Comic Sans MS', 'Chalkboard SE', cursive;
+  --type: 'Andika', 'Trebuchet MS', system-ui, sans-serif;
+
+  --row: 2.75rem;
+  --gutter: 3.25rem;
+  --desk-height: 0px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--print);
+  font: 1rem/1.5 var(--type);
+  /* room for the desk, which is pinned to the bottom on small screens */
+  padding-bottom: calc(var(--desk-height) + env(safe-area-inset-bottom));
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.book {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+}
+
+/* ---------- the top of the page ---------- */
+
+.masthead {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    'score date'
+    'title title'
+    'brief brief'
+    'tools tools';
+  align-items: start;
+  padding: 1rem 0 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.score {
+  grid-area: score;
+  justify-self: start;
+  min-height: 3.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.score-mark {
+  display: inline-block;
+  font: 700 1.75rem/1 var(--hand);
+  color: var(--red);
+  padding: 0.5rem 0.55rem 0.3rem;
+  border: 2px solid transparent;
+  border-radius: 55% 45% 52% 48% / 50% 55% 45% 50%;
+  transform: rotate(-5deg);
+}
+
+.score-of {
+  font-size: 0.7em;
+}
+
+.score-slash {
+  margin: 0 0.14em 0 0.1em;
+}
+
+.score.is-full .score-mark {
+  border-color: var(--red);
+}
+
+.score-notes {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--quiet);
+}
+
+.date {
+  grid-area: date;
+  justify-self: end;
+  padding-top: 0.7rem;
+  font: 1.125rem/1.2 var(--hand);
+  color: var(--graphite);
+}
+
+h1 {
+  grid-area: title;
+  justify-self: center;
+  font: 700 clamp(2.5rem, 9vw, 3.5rem) / 1.1 var(--hand);
+  color: var(--ink);
+  text-decoration: underline double;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.14em;
+  margin-top: 0.25rem;
+}
+
+.brief {
+  grid-area: brief;
+  justify-self: center;
+  text-align: center;
+  max-width: 34ch;
+  margin-top: 0.9rem;
+  text-wrap: balance;
+}
+
+.tools {
+  grid-area: tools;
+  justify-self: center;
+}
+
+.mode-note {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font: 700 1.125rem/1 var(--hand);
+  color: var(--red);
+  transform: rotate(-3deg);
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 0.7rem 0.4rem;
+  font-size: 0.9375rem;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.link.quiet {
+  color: var(--quiet);
+}
+
+.link.danger {
+  color: var(--red-text);
+}
+
+.link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- the lines ---------- */
+
+.ledger {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  /* one blue rule along the bottom of every row */
+  background: linear-gradient(to top, var(--rule) 1px, transparent 1px) 0 0 / 100% var(--row);
+  text-align: left;
+  font: 1.3125rem/1 var(--hand);
+  color: var(--graphite);
+  cursor: pointer;
+  scroll-margin: 5rem 0;
+}
+
+.lines li {
+  break-inside: avoid;
+}
+
+.line .n {
+  height: var(--row);
+  padding: 0.95rem 0.6rem 0 0;
+  text-align: right;
+}
+
+/* The red margin line is drawn a line at a time, so it runs unbroken down the page. */
+.sums {
+  display: grid;
+  min-width: 0;
+  border-left: 1.5px solid var(--margin);
+}
+
+.sum {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+  height: var(--row);
+  padding: 0.95rem 0.5rem 0 0.7rem;
+}
+
+.sum .expr {
+  min-width: 0;
+  white-space: nowrap;
+  overflow-x: clip;
+}
+
+.sum.is-long .expr {
+  font-size: 0.88em;
+}
+
+.sum.is-longer .expr {
+  font-size: 0.74em;
+}
+
+.sum.is-ink .expr {
+  color: var(--ink);
+}
+
+.sum.is-struck .expr {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.tick {
+  flex: none;
+  align-self: center;
+  width: 1.25rem;
+  height: 1.05rem;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+.line:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A swipe of highlighter along each row, a little short of the top. */
+.line.is-target {
+  background:
+    linear-gradient(to top, var(--rule) 1px, transparent 1px) 0 0 / 100% var(--row),
+    linear-gradient(transparent 22%, var(--marker) 22%, var(--marker) 96%, transparent 96%) 0 0 / 100% var(--row);
+}
+
+@media (hover: hover) {
+  .line:not(.is-target):hover {
+    background:
+      linear-gradient(to top, var(--rule) 1px, transparent 1px) 0 0 / 100% var(--row),
+      linear-gradient(
+          transparent 22%,
+          color-mix(in srgb, var(--marker) 40%, transparent) 22%,
+          color-mix(in srgb, var(--marker) 40%, transparent) 96%,
+          transparent 96%
+        )
+        0 0 / 100% var(--row);
+  }
+}
+
+.page-end {
+  padding: 0.75rem 0 2.5rem;
+  text-align: center;
+}
+
+.dedication {
+  margin: 1.75rem auto 0;
+  max-width: 30ch;
+  font: 1.375rem/1.4 var(--hand);
+  color: var(--graphite);
+  text-wrap: balance;
+}
+
+.dedication:empty {
+  display: none;
+}
+
+.credit {
+  margin: 1.75rem auto 0;
+  max-width: 46ch;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+  text-wrap: balance;
+}
+
+/* ---------- how a sum is written ---------- */
+
+.expr {
+  font-family: var(--hand);
+}
+
+.expr .op {
+  margin: 0 0.2em;
+}
+
+.expr sup {
+  font-size: 0.68em;
+  line-height: 0;
+  vertical-align: baseline;
+  position: relative;
+  top: -0.62em;
+  margin-left: 0.04em;
+}
+
+.expr sub {
+  font-size: 0.68em;
+  line-height: 0;
+  vertical-align: baseline;
+  position: relative;
+  top: 0.32em;
+  margin: 0 0.06em 0 0.03em;
+}
+
+/* a long stack of roots: two loose root signs, dots, the last root, and a count */
+.radical.is-loose {
+  position: static;
+  display: inline-block;
+  width: 0.5em;
+  height: 0.95em;
+  margin-right: 0.05em;
+  vertical-align: -0.08em;
+}
+
+.roots-count {
+  margin-left: 0.4em;
+  font: 0.75rem/1 var(--type);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+/* the bar over a repeating digit */
+.rep {
+  position: relative;
+}
+
+.rep::before {
+  content: '';
+  position: absolute;
+  left: 0.02em;
+  right: 0.02em;
+  top: 0.2em;
+  border-top: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+.root {
+  display: inline-block;
+  position: relative;
+  padding-left: 0.5em;
+  margin: 0 0.05em;
+}
+
+.radical {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0.56em;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  overflow: visible;
+}
+
+.radical path,
+.gamma path {
+  vector-effect: non-scaling-stroke;
+}
+
+.radicand {
+  display: inline-block;
+  padding: 0.12em 0.14em 0 0.08em;
+  border-top: 1.5px solid currentColor;
+  line-height: 1;
+}
+
+.gamma {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.78em;
+  margin: 0 0.02em 0 0.06em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+/* ---------- the desk ---------- */
+
+.desk {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) calc(0.75rem + env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
+  background: var(--card);
+  border-top: 1px solid var(--key-edge);
+  box-shadow: 0 -10px 28px -14px rgb(29 63 158 / 0.28);
+}
+
+.seeking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.1rem 0.6rem;
+  background: var(--marker);
+  border-radius: 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.seeking-text {
+  flex: 1 1 7rem;
+  padding: 0.35rem 0;
+}
+
+.seeking .link {
+  padding: 0.6rem 0.3rem;
+  color: var(--print);
+  font-weight: 700;
+}
+
+.seeking .link.quiet {
+  font-weight: 400;
+}
+
+.writing {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  border-bottom: 1.5px solid var(--rule);
+  font: 1.75rem/1 var(--hand);
+}
+
+.editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: baseline;
+  padding: 0.75rem 0 0.1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  color: var(--ink);
+  cursor: text;
+  outline: none;
+}
+
+.editor::-webkit-scrollbar {
+  display: none;
+}
+
+.ch {
+  flex: none;
+}
+
+.ch-sign {
+  margin: 0 0.16em;
+}
+
+.ch-low {
+  font-size: 0.68em;
+  position: relative;
+  top: 0.3em;
+}
+
+.editor .radical {
+  position: static;
+  width: 0.5em;
+  height: 0.95em;
+  margin-right: 0.04em;
+  vertical-align: -0.08em;
+}
+
+.caret {
+  flex: none;
+  align-self: stretch;
+  width: 2px;
+  margin: -0.35rem -1px 0.1rem;
+  background: var(--ink);
+  border-radius: 1px;
+  animation: blink 1.1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.result {
+  flex: none;
+  color: var(--graphite);
+  white-space: nowrap;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 1.5rem;
+}
+
+.clear {
+  flex: none;
+  align-self: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0 -0.5rem 0 -0.4rem;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--quiet);
+  cursor: pointer;
+}
+
+.clear svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.under {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.6rem;
+}
+
+.fours {
+  flex: none;
+  display: flex;
+  gap: 0.3rem;
+  font: 700 1.25rem/1.3 var(--hand);
+  color: #c3c9d2;
+}
+
+.fours .is-used {
+  color: var(--ink);
+}
+
+.fours.is-over span {
+  color: var(--red);
+}
+
+.status {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  padding-top: 0.15rem;
+  color: var(--quiet);
+}
+
+.status[data-tone='warn'] {
+  color: var(--red-text);
+}
+
+.status[data-tone='good'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ways {
+  display: grid;
+  max-height: 7.5rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+
+.ways li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+.ways .expr {
+  white-space: nowrap;
+}
+
+.ways .link {
+  margin-left: auto;
+  padding: 0.55rem 0.3rem;
+}
+
+.ways .is-broken .expr {
+  color: var(--graphite);
+  text-decoration: line-through;
+}
+
+.way-note {
+  font: 0.75rem/1.2 var(--type);
+  color: var(--quiet);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.keys button {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.3rem 0 0;
+  background: var(--paper);
+  border: 1px solid var(--key-edge);
+  border-bottom-width: 2px;
+  border-radius: 0.5rem;
+  font: 1.5rem/1 var(--hand);
+  color: var(--print);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.keys button:active:not(:disabled) {
+  background: var(--marker);
+  border-bottom-width: 1px;
+  transform: translateY(1px);
+}
+
+.keys button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.keys svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-top: -0.3rem;
+}
+
+.keys .dot {
+  font-size: 2rem;
+  line-height: 0.6;
+}
+
+.key-radical {
+  width: 1.5rem;
+  height: 1.35rem;
+}
+
+.key-gamma {
+  width: 0.8rem;
+  height: 1.25rem;
+}
+
+.key-tool svg {
+  width: 1.6rem;
+  height: 1.1rem;
+}
+
+.keys .key-word {
+  font-size: 1.25rem;
+}
+
+.key-power sup {
+  font-size: 0.62em;
+  line-height: 0;
+  position: relative;
+  top: -0.1em;
+}
+
+.commit {
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0.5rem;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.commit:disabled {
+  background: #e3e8ef;
+  color: var(--quiet);
+  cursor: default;
+}
+
+.commit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* ---------- house rules ---------- */
+
+.sheet {
+  width: min(30rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  background: var(--paper);
+  color: var(--print);
+  border: 0;
+  border-radius: 0.75rem;
+  box-shadow: 0 24px 60px -20px rgb(29 63 158 / 0.5);
+}
+
+.sheet::backdrop {
+  background: rgb(34 38 45 / 0.45);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet h2 {
+  font: 700 1.75rem/1.2 var(--hand);
+  color: var(--ink);
+}
+
+.sheet-note {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  max-width: 44ch;
+}
+
+.presets {
+  margin-top: 0.6rem;
+  font-size: 0.9375rem;
+  color: var(--quiet);
+}
+
+.presets .link {
+  padding: 0.5rem 0.35rem;
+}
+
+.rule-list {
+  margin-top: 0.3rem;
+  border-top: 1px solid var(--rule);
+}
+
+.rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'box name eg'
+    'box note eg';
+  align-items: center;
+  column-gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.35rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.rule input {
+  grid-area: box;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.rule-name {
+  grid-area: name;
+  align-self: end;
+  line-height: 1.25;
+}
+
+.rule-note {
+  grid-area: note;
+  align-self: start;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--quiet);
+}
+
+.rule-eg {
+  grid-area: eg;
+  font-size: 1.375rem;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.dirac {
+  margin-top: 1rem;
+  padding: 0.25rem 0.75rem 0.75rem;
+  border: 1.5px solid var(--margin);
+  border-radius: 0.5rem;
+}
+
+.dirac .rule {
+  border-bottom: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dirac .rule-name {
+  font-weight: 700;
+}
+
+.dirac .sheet-note {
+  margin-top: 0;
+  font-size: 0.875rem;
+}
+
+.sheet a,
+.credit a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+.fresh {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.noscript {
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+/* ---------- the one flourish: a sum being written in, then ticked ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .sum.is-new .expr {
+    animation: write 0.55s ease-out both;
+  }
+
+  .sum.is-new .tick path {
+    stroke-dasharray: 1;
+    animation: draw 0.3s 0.5s ease-out both;
+  }
+
+  @keyframes write {
+    from {
+      clip-path: inset(-0.4em 100% -0.4em 0);
+    }
+    to {
+      clip-path: inset(-0.4em -0.2em -0.4em 0);
+    }
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
+}
+
+/* ---------- wider screens: the desk sits beside the page ---------- */
+
+@container (min-width: 44rem) {
+  .lines {
+    columns: 2;
+    column-gap: 2.5rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  body {
+    padding-bottom: 0;
+  }
+
+  .book {
+    padding: 0 2rem;
+  }
+
+  .masthead {
+    padding-top: 1.5rem;
+  }
+
+  .spread {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  .desk {
+    position: sticky;
+    top: 1.5rem;
+    bottom: auto;
+    margin-top: 1.5rem;
+    padding: 1rem;
+    gap: 0.65rem;
+    border: 1px solid var(--key-edge);
+    border-radius: 0.75rem;
+    box-shadow:
+      0 1px 2px rgb(29 63 158 / 0.06),
+      0 18px 40px -22px rgb(29 63 158 / 0.35);
+  }
+
+  .writing {
+    font-size: 2rem;
+  }
+
+  .result {
+    font-size: 1.625rem;
+  }
+
+  .ways {
+    max-height: 12rem;
+  }
+}

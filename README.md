@@ -1,1 +1,84 @@
 The Four Fours Game - I used to play this with my dad, miss him a lot
+
+## The game
+
+Make every whole number from 0 to 100 using exactly four 4s.
+
+    0 = 44 − 44
+    1 = 44 ÷ 44
+    17 = 4 × 4 + 4 ÷ 4
+    99 = 4 ÷ 4% − 4 ÷ 4
+
+The page is a ruled notebook. Write a sum with four 4s and it goes on the line
+for whatever it makes. Every different way you find for a number gets its own
+line under it, and the page remembers all of them.
+
+- **Your sums** are in blue ink, with a red tick.
+- **Hints** come in three steps: whether it can be done, which operations one
+  way uses, and finally a way pencilled in. A pencilled line only counts once
+  you find a different way yourself.
+- **Past 100:** add lines at the foot of the page, 100 at a time, up to 1000.
+- **House rules:** plus, minus, times, divide and brackets are always allowed.
+  Joined 4s (44), decimals (.4), repeating decimals, powers, square roots,
+  factorials, double factorials, subfactorials, percent and gamma can each be
+  switched off for a harder game.
+- **Dirac mode** allows logarithms. With logs and square roots, any whole
+  number can be made: stack that many square roots on a 4, then take two logs.
+  It is off until you switch it on.
+
+Typing works as you would expect: `*` and `x` for times, `/` for divide, `s` for
+a square root, `g` for gamma, `l` for log, and `.4...` for a repeating decimal.
+A log is written base first: `l4(4*4)` is log base 4 of 16.
+
+## Running it
+
+There is no build step and nothing to install. Serve the folder and open it:
+
+    npm start
+
+Then go to http://localhost:4444. (It needs a server, not a double-click on
+`index.html`, because browsers only load JavaScript modules over http.)
+
+Tests use Node's built-in runner:
+
+    npm test
+
+## Putting it on GitHub Pages
+
+The site is plain static files, so it deploys straight from the branch:
+
+1. The repository has to be public (or the account on a paid plan).
+2. On GitHub: Settings → Pages → Build and deployment → Deploy from a branch →
+   `main`, folder `/ (root)`.
+
+Progress is saved in the browser, per address. A page filled in on
+`localhost` does not follow you to the published site.
+
+## How it is put together
+
+    index.html          the page
+    styles.css          the notebook
+    src/parser.js       reads a sum into a tree
+    src/evaluate.js     works a tree out exactly, and checks it against the rules
+    src/solver.js       finds a way to make each number, for hints
+    src/format.js       draws a sum the way it is written by hand
+    src/store.js        what is saved in the browser
+    src/app.js          the page's behaviour
+    test/               tests for the parser, the arithmetic and the solver
+
+Sums are worked out with exact fractions, not floating point, so a near miss
+such as 4 + .4^44 is never accepted as a whole number. Every hint is checked
+by the same code that checks the player's own sums.
+
+## Credits
+
+- Dirac mode is named for Paul Dirac's way of making every number from four
+  4s, as told in Numberphile's
+  [The Four 4s](https://www.youtube.com/watch?v=Noo4lN-vSvw). The levels in
+  house rules follow that video too.
+- The puzzle itself: [Four fours](https://en.wikipedia.org/wiki/Four_fours) on
+  Wikipedia.
+- Handwriting is [Kalam](https://fonts.google.com/specimen/Kalam) by Indian
+  Type Foundry; printed text is [Andika](https://fonts.google.com/specimen/Andika)
+  by SIL International. Both are under the SIL Open Font License; the licence
+  texts are in `fonts/`.

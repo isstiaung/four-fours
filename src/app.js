@@ -1,0 +1,803 @@
+// The page: a notebook of lines to fill in, and a desk to write sums at.
+
+import { check } from './evaluate.js';
+import { normalize } from './parser.js';
+import { RULES, PRESETS } from './rules.js';
+import { sumHTML, spoken, RADICAL, GAMMA } from './format.js';
+import { load, save, readLine, tally, FIRST_PAGE, LAST_LINE, PAGE_STEP } from './store.js';
+import { answersFor } from './hints.js';
+
+const $ = (id) => document.getElementById(id);
+
+const ALPHABET = '4.…+−×÷^√ΓL!%()';
+const MAX_LENGTH = 140;
+const SIGNS = ['+', '−', '×', '÷'];
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const INGREDIENTS = {
+  concat: '4s joined together',
+  decimal: 'a decimal point',
+  repeating: 'a repeating decimal',
+  power: 'a power',
+  sqrt: 'a square root',
+  factorial: 'a factorial',
+  double: 'a double factorial',
+  subfactorial: 'a subfactorial',
+  percent: 'a percent sign',
+  gamma: 'gamma',
+  log: 'a log',
+};
+const TICK =
+  '<svg class="tick" viewBox="0 0 24 20" aria-hidden="true"><path pathLength="1" d="M2 11 C4.5 13 6.5 15.5 8 18 C11 11 16 5 22.5 1.5"/></svg>';
+
+const state = load();
+
+let text = ''; // the sum being written, in the one-character-per-symbol alphabet
+let caret = 0;
+let target = null; // the line the player is looking for, if any
+let hintStep = 0; // 0 nothing yet, 1 told it can be done, 2 nudged, 3 no more to give
+let hintText = '';
+let note = null; // { text, tone }: a one-off message, cleared by the next edit
+let saveWarned = false;
+
+const el = {
+  date: $('date'),
+  brief: $('brief'),
+  score: $('score'),
+  lines: $('lines'),
+  more: $('more'),
+  desk: $('desk'),
+  seeking: $('seeking'),
+  seekingText: $('seeking-text'),
+  hint: $('hint'),
+  stopSeeking: $('stop-seeking'),
+  editor: $('editor'),
+  result: $('result'),
+  clear: $('clear'),
+  fours: $('fours'),
+  status: $('status'),
+  ways: $('ways'),
+  keys: $('keys'),
+  commit: $('commit'),
+  rules: $('rules'),
+  ruleList: $('rule-list'),
+  presets: $('presets'),
+  dirac: $('dirac'),
+  modeNote: $('mode-note'),
+  reach: $('reach'),
+  openRules: $('open-rules'),
+  fresh: $('fresh'),
+  freshConfirm: $('fresh-confirm'),
+  freshYes: $('fresh-yes'),
+  freshNo: $('fresh-no'),
+};
+
+const listOf = (parts) =>
+  parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const pageFor = (n) => Math.max(FIRST_PAGE, Math.ceil(n / PAGE_STEP) * PAGE_STEP);
+const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function persist() {
+  if (save(state) || saveWarned) return;
+  saveWarned = true;
+  note = { text: 'This browser isn’t saving your page, so it will be gone when you close it.', tone: 'warn' };
+}
+
+// ---------- the notebook ----------
+
+const ROW_LABELS = {
+  ink: (said) => said,
+  struck: (said) => `${said}, which breaks the house rules`,
+  pencil: (said) => `${said}, pencilled in from a hint`,
+};
+
+/** One numbered line of the page, with a row for every sum written on it. */
+function lineHTML(n, newText = null) {
+  const line = readLine(state, n);
+  const classes = ['line', `is-${line.kind}`];
+  if (n === target) classes.push('is-target');
+
+  const rows = line.rows.map((row) => {
+    const isNew = row.text === newText ? ' is-new' : '';
+    // long sums are written smaller so they still fit on the line
+    const size = row.text.length > 20 ? ' is-longer' : row.text.length > 13 ? ' is-long' : '';
+    return (
+      `<span class="sum is-${row.how}${isNew}${size}"><span class="eq">=</span>` +
+      `<span class="expr">${sumHTML(row.text)}</span>${row.how === 'ink' ? TICK : ''}</span>`
+    );
+  });
+  if (!rows.length) rows.push('<span class="sum"><span class="eq">=</span></span>');
+
+  const label = line.rows.length
+    ? `${n} equals ${line.rows.map((row) => ROW_LABELS[row.how](spoken(row.text))).join('; also ')}`
+    : `${n}, not found yet`;
+
+  return (
+    `<li><button type="button" class="${classes.join(' ')}" data-n="${n}" ` +
+    `aria-pressed="${n === target}" aria-label="${label}">` +
+    `<span class="n">${n}</span><span class="sums">${rows.join('')}</span>` +
+    `</button></li>`
+  );
+}
+
+function renderLines() {
+  const parts = [];
+  for (let n = 0; n <= state.max; n += 1) parts.push(lineHTML(n));
+  el.lines.innerHTML = parts.join('');
+  renderFurniture();
+}
+
+function lineButton(n) {
+  return el.lines.querySelector(`.line[data-n="${n}"]`);
+}
+
+function updateLine(n, newText = null) {
+  const button = lineButton(n);
+  if (!button) return;
+  const hadFocus = document.activeElement === button;
+  button.parentElement.outerHTML = lineHTML(n, newText);
+  if (hadFocus) lineButton(n).focus({ preventScroll: true });
+  renderFurniture();
+}
+
+/** The parts of the page that depend on how much is filled in. */
+function renderFurniture() {
+  const { found, shown, sums, total } = tally(state);
+  el.brief.textContent = `Make every number from 0 to ${state.max} using exactly four 4s.`;
+  const notes = [];
+  if (sums > found) notes.push(`${sums} sums written`);
+  if (shown) notes.push(`${shown} pencilled in`);
+  el.score.innerHTML =
+    `<span class="score-mark">${found}<span class="score-of"><span class="score-slash">/</span>${total}</span></span>` +
+    (notes.length ? `<span class="score-notes">${notes.join('<br />')}</span>` : '');
+  el.score.classList.toggle('is-full', found === total);
+  el.score.setAttribute('aria-label', [`${found} of ${total} numbers found`, ...notes].join(', '));
+
+  el.modeNote.hidden = !state.rules.log;
+
+  if (state.max >= LAST_LINE) {
+    el.more.hidden = true;
+  } else {
+    el.more.hidden = false;
+    el.more.textContent = `Add lines ${state.max + 1} to ${state.max + PAGE_STEP}`;
+  }
+}
+
+function setTarget(n) {
+  const old = target;
+  target = n;
+  hintStep = 0;
+  hintText = '';
+  for (const m of [old, n]) {
+    if (m === null) continue;
+    const button = lineButton(m);
+    if (!button) continue;
+    button.classList.toggle('is-target', m === target);
+    button.setAttribute('aria-pressed', String(m === target));
+  }
+  renderDesk();
+}
+
+// ---------- judging the sum on the desk ----------
+
+function judge() {
+  const result = check(text, state.rules);
+  const verdict = { result, canWrite: false, tone: 'plain', message: '', value: '', n: null, label: 'Write it down' };
+
+  if (result.state === 'empty') {
+    verdict.message =
+      target === null
+        ? 'Write a sum with four 4s. It goes on the line for whatever it makes.'
+        : `Make ${target} with four 4s.`;
+    return verdict;
+  }
+  if (result.state === 'incomplete') {
+    verdict.message = result.message;
+    return verdict;
+  }
+  if (result.state === 'error') {
+    verdict.message = result.message;
+    verdict.tone = 'warn';
+    return verdict;
+  }
+
+  verdict.value = `= ${result.display}`;
+  if (result.blocked.length) {
+    verdict.message = result.blockedMessage;
+    verdict.tone = 'warn';
+  } else if (result.fours < 4) {
+    const left = 4 - result.fours;
+    verdict.message = `${left === 1 ? 'One more 4' : `${COUNT_WORDS[left]} more 4s`} to use.`;
+    verdict.message = verdict.message[0].toUpperCase() + verdict.message.slice(1);
+  } else if (result.fours > 4) {
+    verdict.message = `That uses ${COUNT_WORDS[result.fours] || result.fours} 4s. Only four are allowed.`;
+    verdict.tone = 'warn';
+  } else if (result.integer === null) {
+    verdict.message = 'Four 4s, but not a whole number.';
+  } else if (result.integer < 0) {
+    verdict.message = 'Below zero. The page starts at 0.';
+  } else if (result.integer > LAST_LINE) {
+    verdict.message = `The page stops at ${LAST_LINE}.`;
+  } else {
+    const n = result.integer;
+    const line = state.lines[n];
+    verdict.n = n;
+    if (line && line.ways.some((way) => way.text === result.canonical)) {
+      verdict.message = `You already wrote that on line ${n}.`;
+    } else if (line && line.shown && line.shown.text === result.canonical) {
+      verdict.message = 'That is the way you were shown. Find a different one to ink it in.';
+    } else {
+      verdict.canWrite = true;
+      verdict.tone = 'good';
+      verdict.label =
+        n > state.max ? `Add lines up to ${pageFor(n)} and write it on line ${n}` : `Write it on line ${n}`;
+      if (target !== null && n !== target) {
+        verdict.message = `That makes ${n}, not ${target}. It can still go on line ${n}.`;
+        verdict.tone = 'plain';
+      } else if (readLine(state, n).kind === 'found') {
+        verdict.message = `Another way to make ${n}.`;
+      } else {
+        verdict.message = `That makes ${n}.`;
+      }
+    }
+  }
+  return verdict;
+}
+
+// ---------- the desk ----------
+
+/**
+ * Which characters are the base of a log, and so are written small and low:
+ * the number straight after "log", or the bracket straight after it.
+ */
+function logBases(sum) {
+  const low = new Array(sum.length).fill(false);
+  for (let i = 0; i < sum.length; i += 1) {
+    if (sum[i] !== 'L') continue;
+    let j = i + 1;
+    if (sum[j] === '(') {
+      let depth = 0;
+      for (; j < sum.length; j += 1) {
+        low[j] = true;
+        if (sum[j] === '(') depth += 1;
+        else if (sum[j] === ')') depth -= 1;
+        if (depth === 0) break;
+      }
+    } else {
+      for (; j < sum.length && '4.…'.includes(sum[j]); j += 1) low[j] = true;
+    }
+  }
+  return low;
+}
+
+function glyph(ch, repeats) {
+  if (ch === '√') return RADICAL;
+  if (ch === 'Γ') return GAMMA;
+  if (ch === 'L') return 'log';
+  if (ch === '…') return '';
+  if (ch === '4' && repeats) return '<span class="rep">4</span>';
+  return ch;
+}
+
+function renderEditor() {
+  const parts = [];
+  const low = logBases(text);
+  for (let i = 0; i <= text.length; i += 1) {
+    if (i === caret) parts.push('<span class="caret"></span>');
+    if (i === text.length) break;
+    const ch = text[i];
+    let kind = SIGNS.includes(ch) ? ' ch-sign' : ch === '…' ? ' ch-mark' : '';
+    if (low[i]) kind += ' ch-low';
+    parts.push(`<span class="ch${kind}" data-i="${i}">${glyph(ch, text[i + 1] === '…')}</span>`);
+  }
+  el.editor.innerHTML = parts.join('');
+  el.editor.setAttribute('aria-label', text ? `Your sum: ${spoken(text)}` : 'Your sum, nothing written yet');
+  const caretEl = el.editor.querySelector('.caret');
+  if (caretEl && el.editor.scrollWidth > el.editor.clientWidth) {
+    caretEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function renderDesk() {
+  const verdict = judge();
+  const { result } = verdict;
+
+  renderEditor();
+  el.result.textContent = verdict.value;
+  el.clear.hidden = text === '';
+
+  const used = result.fours || 0;
+  el.fours.classList.toggle('is-over', used > 4);
+  [...el.fours.children].forEach((four, i) => four.classList.toggle('is-used', i < used));
+
+  const said = note || { text: verdict.message, tone: verdict.tone };
+  el.status.textContent = said.text;
+  el.status.dataset.tone = said.tone;
+
+  el.commit.disabled = !verdict.canWrite;
+  el.commit.textContent = verdict.label;
+
+  renderSeeking();
+}
+
+function renderSeeking() {
+  if (target === null) {
+    el.seeking.hidden = true;
+    el.ways.hidden = true;
+    return;
+  }
+  el.seeking.hidden = false;
+  const line = readLine(state, target);
+  const HINT_LABELS = ['Can it be done?', 'Give me a nudge', 'Show me a way'];
+
+  if (line.kind === 'found') {
+    el.seekingText.textContent = `${target} has ${plural(line.count, 'way')}. Write another, or pick a different line.`;
+    el.hint.hidden = true;
+  } else if (line.kind === 'shown') {
+    el.seekingText.textContent =
+      hintText || `${target} is pencilled in from a hint. Find a different way to ink it in.`;
+    el.hint.hidden = true;
+  } else {
+    const lead =
+      line.kind === 'blocked' ? `Your sum for ${target} breaks the house rules.` : `Looking for ${target}.`;
+    el.seekingText.textContent = hintText ? `${lead} ${hintText}` : lead;
+    el.hint.hidden = hintStep >= HINT_LABELS.length;
+    el.hint.textContent = HINT_LABELS[hintStep] || '';
+  }
+
+  const ways = state.lines[target] ? state.lines[target].ways : [];
+  el.ways.hidden = ways.length === 0;
+  el.ways.innerHTML = ways
+    .map((way, i) => {
+      const broken = way.uses.some((id) => !state.rules[id]);
+      return (
+        `<li class="${broken ? 'is-broken' : ''}">` +
+        `<span class="expr">${sumHTML(way.text)}</span>` +
+        (broken ? '<span class="way-note">breaks the house rules</span>' : '') +
+        `<button type="button" class="link quiet" data-remove="${i}" ` +
+        `aria-label="Remove ${spoken(way.text)}">Remove</button></li>`
+      );
+    })
+    .join('');
+}
+
+// ---------- editing ----------
+
+function edited() {
+  note = null;
+  renderDesk();
+}
+
+function insert(symbols) {
+  for (const ch of symbols) {
+    if (!ALPHABET.includes(ch) || text.length >= MAX_LENGTH) continue;
+    // Three dots in a row are how a repeating decimal is typed: .4...
+    if (ch === '.' && caret >= 2 && text.slice(caret - 2, caret) === '..') {
+      text = `${text.slice(0, caret - 2)}…${text.slice(caret)}`;
+      caret -= 1;
+    } else {
+      text = text.slice(0, caret) + ch + text.slice(caret);
+      caret += 1;
+    }
+  }
+  edited();
+}
+
+/** The repeating key: bar the 4 just written if it is a decimal, else start ".4" with a bar. */
+function insertRepeat() {
+  const before = text.slice(0, caret);
+  if (before.endsWith('…')) return;
+  const number = before.match(/[4.]*$/)[0];
+  if (number.endsWith('4') && number.includes('.')) insert('…');
+  else insert('.4…');
+}
+
+function backspace() {
+  if (caret === 0) return;
+  text = text.slice(0, caret - 1) + text.slice(caret);
+  caret -= 1;
+  edited();
+}
+
+function deleteForward() {
+  if (caret >= text.length) return;
+  text = text.slice(0, caret) + text.slice(caret + 1);
+  edited();
+}
+
+function moveCaret(to) {
+  caret = Math.max(0, Math.min(text.length, to));
+  renderEditor();
+}
+
+function clearSum() {
+  text = '';
+  caret = 0;
+  edited();
+}
+
+function pressKey(key) {
+  if (key === 'back') backspace();
+  else if (key === 'left') moveCaret(caret - 1);
+  else if (key === 'right') moveCaret(caret + 1);
+  else if (key === '…') insertRepeat();
+  else insert(key);
+}
+
+// ---------- writing a sum down ----------
+
+function commit() {
+  const verdict = judge();
+  if (!verdict.canWrite) return;
+  const { n, result } = verdict;
+
+  const grew = n > state.max;
+  if (grew) state.max = pageFor(n);
+  const line = state.lines[n] || { ways: [], shown: null };
+  line.ways.push({ text: result.canonical, uses: result.used });
+  line.shown = null;
+  state.lines[n] = line;
+
+  text = '';
+  caret = 0;
+  const wasTarget = target === n;
+  if (wasTarget) {
+    target = null;
+    hintStep = 0;
+    hintText = '';
+  }
+
+  const { found, total } = tally(state);
+  note = { text: `Written on line ${n}.`, tone: 'good' };
+  if (found === total) {
+    note.text =
+      state.max < LAST_LINE
+        ? `That fills every line from 0 to ${state.max}. Add more lines at the foot of the page to keep going.`
+        : `That fills every line from 0 to ${state.max}.`;
+  }
+  persist();
+
+  if (grew) renderLines();
+  updateLine(n, result.canonical);
+  if (grew) refreshReach();
+  renderDesk();
+
+  const button = lineButton(n);
+  if (button) button.scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
+}
+
+function removeWay(index) {
+  if (target === null || !state.lines[target]) return;
+  const n = target;
+  const line = state.lines[n];
+  line.ways.splice(index, 1);
+  if (!line.ways.length && !line.shown) delete state.lines[n];
+  persist();
+  updateLine(n);
+  renderDesk();
+}
+
+// ---------- hints ----------
+
+const DIRAC = /^L\(√4÷4\)\(L4\((√+)4\)\)$/;
+
+function ingredients(answer) {
+  const trick = answer.match(DIRAC);
+  if (trick) {
+    return `One way is Dirac’s trick: ${plural(trick[1].length, 'square root')} stacked on a 4, then two logs.`;
+  }
+  const { used } = check(answer);
+  const parts = [...used.map((id) => INGREDIENTS[id]), ...SIGNS.filter((sign) => answer.includes(sign))];
+  return `One way uses ${listOf(parts)}.`;
+}
+
+async function giveHint() {
+  if (target === null) return;
+  const n = target;
+  el.hint.disabled = true;
+  const thinking = setTimeout(() => {
+    if (target === n) el.seekingText.textContent = `Looking for ${n}. Thinking…`;
+  }, 150);
+  let answers;
+  try {
+    answers = await answersFor(state.rules, state.max);
+  } finally {
+    clearTimeout(thinking);
+    el.hint.disabled = false;
+  }
+  if (target !== n) return;
+
+  const answer = answers.get(n);
+  if (!answer) {
+    hintText = 'I can’t find a way with these house rules.';
+    hintStep = 3;
+  } else if (hintStep === 0) {
+    hintText = 'It can be done.';
+    hintStep = 1;
+  } else if (hintStep === 1) {
+    hintText = ingredients(answer);
+    hintStep = 2;
+  } else {
+    const line = state.lines[n] || { ways: [], shown: null };
+    line.shown = { text: answer, uses: check(answer).used };
+    state.lines[n] = line;
+    hintText = `${n} is pencilled in. Find a different way to ink it in.`;
+    hintStep = 3;
+    persist();
+    updateLine(n, answer);
+  }
+  renderDesk();
+}
+
+// ---------- house rules ----------
+
+function renderRules() {
+  el.presets.innerHTML = PRESETS.map(
+    (preset) => `<button type="button" class="link" data-preset="${preset.id}">${preset.name}</button>`,
+  ).join('');
+  const row = (rule) =>
+    `<label class="rule"><input type="checkbox" data-rule="${rule.id}"${state.rules[rule.id] ? ' checked' : ''} />` +
+    `<span class="rule-name">${rule.name}</span>` +
+    `<span class="rule-eg expr">${sumHTML(rule.example)}</span>` +
+    `<span class="rule-note">${rule.note}</span></label>`;
+  el.ruleList.innerHTML = RULES.filter((rule) => !rule.mode)
+    .map((rule) => `<li>${row(rule)}</li>`)
+    .join('');
+  el.dirac.innerHTML = row(RULES.find((rule) => rule.mode));
+}
+
+function renderKeys() {
+  for (const key of el.keys.querySelectorAll('[data-rule]')) {
+    key.disabled = key.dataset.rule.split(' ').every((id) => !state.rules[id]);
+  }
+}
+
+let reachTicket = 0;
+function refreshReach() {
+  reachTicket += 1;
+  const ticket = reachTicket;
+  const max = state.max;
+  el.reach.textContent = 'Working out what these rules can reach…';
+  answersFor(state.rules, max).then((answers) => {
+    if (ticket !== reachTicket) return;
+    el.reach.textContent =
+      answers.size === max + 1
+        ? `Every number from 0 to ${max} can be made with these rules.`
+        : `With these rules I can find a way for ${answers.size} of the ${max + 1} numbers on your page.`;
+  });
+}
+
+function rulesChanged() {
+  hintStep = 0;
+  hintText = '';
+  persist();
+  renderLines();
+  renderKeys();
+  renderDesk();
+  refreshReach();
+}
+
+function usePreset(id) {
+  const preset = PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  for (const rule of RULES) {
+    if (!rule.mode) state.rules[rule.id] = preset.on.includes(rule.id);
+  }
+  renderRules();
+  rulesChanged();
+}
+
+function freshPage() {
+  state.lines = {};
+  state.max = FIRST_PAGE;
+  target = null;
+  hintStep = 0;
+  hintText = '';
+  text = '';
+  caret = 0;
+  note = null;
+  persist();
+  renderLines();
+  renderDesk();
+  refreshReach();
+  el.freshConfirm.hidden = true;
+  el.fresh.hidden = false;
+  el.rules.close();
+  window.scrollTo({ top: 0 });
+}
+
+// ---------- wiring ----------
+
+const TYPED = {
+  4: '4',
+  '.': '.',
+  '+': '+',
+  '-': '−',
+  '−': '−',
+  '*': '×',
+  x: '×',
+  X: '×',
+  '×': '×',
+  '/': '÷',
+  '÷': '÷',
+  '^': '^',
+  '!': '!',
+  '%': '%',
+  '(': '(',
+  ')': ')',
+  '[': '(',
+  ']': ')',
+  s: '√',
+  S: '√',
+  r: '√',
+  R: '√',
+  '√': '√',
+  g: 'Γ',
+  G: 'Γ',
+  Γ: 'Γ',
+  l: 'L',
+  L: 'L',
+};
+
+/**
+ * Put the keyboard on the writing line. Without this, typing a sum after
+ * clicking a line or a button would leave that button focused, and Enter would
+ * press it again instead of writing the sum down.
+ */
+function focusEditor() {
+  if (document.activeElement !== el.editor) el.editor.focus({ preventScroll: true });
+}
+
+function onKeydown(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  const { key } = event;
+  const control = event.target.closest ? event.target.closest('button, a, input, select, textarea') : null;
+  if (control && (key === 'Enter' || key === ' ')) return;
+  const writing = !control || control === el.editor;
+
+  if (key in TYPED) {
+    insert(TYPED[key]);
+    focusEditor();
+  } else if (key === '~' || key === '_') {
+    insertRepeat();
+    focusEditor();
+  } else if (/^[0-9]$/.test(key)) {
+    note = { text: `Only 4s are allowed, and that’s a ${key}.`, tone: 'warn' };
+    renderDesk();
+  } else if (key === 'Enter') commit();
+  else if (key === 'Backspace') {
+    backspace();
+    focusEditor();
+  } else if (key === 'Delete') deleteForward();
+  else if (key === 'Escape') {
+    if (text) clearSum();
+    else if (target !== null) setTarget(null);
+    else return;
+  } else if (writing && key === 'ArrowLeft') moveCaret(caret - 1);
+  else if (writing && key === 'ArrowRight') moveCaret(caret + 1);
+  else if (document.activeElement === el.editor && key === 'Home') moveCaret(0);
+  else if (document.activeElement === el.editor && key === 'End') moveCaret(text.length);
+  else return;
+  event.preventDefault();
+}
+
+function onPaste(event) {
+  if (document.querySelector('dialog[open]')) return;
+  const pasted = event.clipboardData ? event.clipboardData.getData('text') : '';
+  if (!pasted) return;
+  event.preventDefault();
+  insert([...normalize(pasted)].filter((ch) => ALPHABET.includes(ch)).join(''));
+  focusEditor();
+}
+
+function onEditorPointer(event) {
+  const ch = event.target.closest('.ch');
+  if (ch) {
+    const box = ch.getBoundingClientRect();
+    const i = Number(ch.dataset.i);
+    moveCaret(event.clientX < box.left + box.width / 2 ? i : i + 1);
+  } else {
+    const first = el.editor.querySelector('.ch');
+    moveCaret(first && event.clientX < first.getBoundingClientRect().left ? 0 : text.length);
+  }
+}
+
+function start() {
+  el.date.textContent = new Date().toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  renderRules();
+  renderKeys();
+  renderLines();
+  renderDesk();
+
+  document.addEventListener('keydown', onKeydown);
+  document.addEventListener('paste', onPaste);
+  el.editor.addEventListener('pointerdown', onEditorPointer);
+
+  el.lines.addEventListener('click', (event) => {
+    const button = event.target.closest('.line');
+    if (!button) return;
+    const n = Number(button.dataset.n);
+    setTarget(n === target ? null : n);
+  });
+  el.more.addEventListener('click', () => {
+    const first = state.max + 1;
+    state.max = Math.min(LAST_LINE, state.max + PAGE_STEP);
+    persist();
+    renderLines();
+    renderDesk();
+    refreshReach();
+    const button = lineButton(first);
+    if (button) button.focus();
+  });
+
+  // Keys must not take focus, or Enter would press the key again instead of writing the sum down.
+  el.keys.addEventListener('mousedown', (event) => event.preventDefault());
+  el.keys.addEventListener('click', (event) => {
+    const key = event.target.closest('[data-key]');
+    if (!key || key.disabled) return;
+    pressKey(key.dataset.key);
+    // A tap or click (not Enter on a key someone tabbed to) hands the keyboard to the writing line.
+    if (event.detail > 0) focusEditor();
+  });
+  el.clear.addEventListener('click', clearSum);
+  el.commit.addEventListener('click', commit);
+  el.hint.addEventListener('click', giveHint);
+  el.stopSeeking.addEventListener('click', () => setTarget(null));
+  el.ways.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-remove]');
+    if (button) removeWay(Number(button.dataset.remove));
+  });
+
+  el.openRules.addEventListener('click', () => {
+    el.freshConfirm.hidden = true;
+    el.fresh.hidden = false;
+    el.rules.showModal();
+    refreshReach();
+  });
+  el.rules.addEventListener('click', (event) => {
+    if (event.target === el.rules) el.rules.close(); // a click on the backdrop
+  });
+  el.rules.addEventListener('change', (event) => {
+    const box = event.target.closest('[data-rule]');
+    if (!box) return;
+    state.rules[box.dataset.rule] = box.checked;
+    rulesChanged();
+  });
+  el.presets.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-preset]');
+    if (button) usePreset(button.dataset.preset);
+  });
+  el.fresh.addEventListener('click', () => {
+    el.fresh.hidden = true;
+    el.freshConfirm.hidden = false;
+    el.freshNo.focus();
+  });
+  el.freshNo.addEventListener('click', () => {
+    el.freshConfirm.hidden = true;
+    el.fresh.hidden = false;
+    el.fresh.focus();
+  });
+  el.freshYes.addEventListener('click', freshPage);
+
+  // On a phone the desk is pinned to the bottom; the page needs to know its height.
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--desk-height', `${el.desk.offsetHeight}px`);
+    }).observe(el.desk);
+  }
+
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    el.editor.focus({ preventScroll: true });
+  }
+
+  // Warm the solver up so the first hint is instant.
+  answersFor(state.rules, state.max);
+}
+
+start();
