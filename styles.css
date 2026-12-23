@@ -173,7 +173,9 @@ button {
 h1 {
   grid-area: title;
   justify-self: center;
-  font: 700 clamp(2.5rem, 9vw, 3.5rem) / 1.1 var(--hand);
+  font: 700 clamp(1.75rem, 8vw, 3.5rem) / 1.1 var(--hand);
+  text-align: center;
+  text-wrap: balance;
   color: var(--ink);
   text-decoration: underline double;
   text-decoration-thickness: 2px;

@@ -18,6 +18,7 @@ const COLOUR = {
 const HAND = 'Kalam, "Comic Sans MS", cursive';
 const TYPE = 'Andika, "Trebuchet MS", sans-serif';
 const MANY_ROOTS = 5;
+const NAME = 'The Four Fours Game';
 
 async function fontsReady() {
   if (!document.fonts) return;
@@ -216,8 +217,8 @@ function paper(ctx) {
   ctx.textAlign = 'center';
   ctx.fillStyle = COLOUR.ink;
   ctx.font = `700 76px ${HAND}`;
-  ctx.fillText('Four Fours', WIDTH / 2, 112);
-  const half = ctx.measureText('Four Fours').width / 2;
+  ctx.fillText(NAME, WIDTH / 2, 112);
+  const half = ctx.measureText(NAME).width / 2;
   ctx.strokeStyle = COLOUR.ink;
   ctx.lineWidth = 3;
   for (const y of [128, 137]) {

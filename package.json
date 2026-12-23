@@ -1,7 +1,7 @@
 {
   "name": "four-fours",
   "version": "1.0.0",
-  "description": "The Four Fours game: make every whole number using exactly four 4s.",
+  "description": "The Four Fours Game: make every whole number using exactly four 4s.",
   "private": true,
   "type": "module",
   "scripts": {

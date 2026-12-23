@@ -775,7 +775,7 @@ async function copy(textToCopy, done) {
 
 async function sendShare() {
   if (!sharing) return;
-  const data = { title: 'Four Fours', text: sharing.message, url: sharing.link };
+  const data = { title: 'The Four Fours Game', text: sharing.message, url: sharing.link };
   if (sharing.blob && navigator.canShare) {
     const file = new File([sharing.blob], sharing.file, { type: 'image/png' });
     if (navigator.canShare({ files: [file] })) data.files = [file];
