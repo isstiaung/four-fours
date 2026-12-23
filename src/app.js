@@ -6,6 +6,8 @@ import { RULES, PRESETS } from './rules.js';
 import { sumHTML, spoken, RADICAL, GAMMA } from './format.js';
 import { load, save, readLine, tally, FIRST_PAGE, LAST_LINE, PAGE_STEP } from './store.js';
 import { answersFor } from './hints.js';
+import { cleanName, sumLink, scoreLink, sumMessage, scoreMessage, readShared } from './share.js';
+import { drawPicture } from './picture.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,7 +38,7 @@ let caret = 0;
 let target = null; // the line the player is looking for, if any
 let hintStep = 0; // 0 nothing yet, 1 told it can be done, 2 nudged, 3 no more to give
 let hintText = '';
-let note = null; // { text, tone }: a one-off message, cleared by the next edit
+let note = null; // { text, tone, share? }: a one-off message, cleared by the next edit
 let saveWarned = false;
 
 const el = {
@@ -69,6 +71,25 @@ const el = {
   freshConfirm: $('fresh-confirm'),
   freshYes: $('fresh-yes'),
   freshNo: $('fresh-no'),
+  shareScore: $('share-score'),
+  shareLast: $('share-last'),
+  share: $('share'),
+  shareTitle: $('share-title'),
+  sharePicture: $('share-picture'),
+  shareName: $('share-name'),
+  shareLink: $('share-link'),
+  shareLocal: $('share-local'),
+  shareSend: $('share-send'),
+  shareCopyLink: $('share-copy-link'),
+  shareCopyText: $('share-copy-text'),
+  shareSave: $('share-save'),
+  shareStatus: $('share-status'),
+  shared: $('shared'),
+  sharedTitle: $('shared-title'),
+  sharedSum: $('shared-sum'),
+  sharedNote: $('shared-note'),
+  sharedKeep: $('shared-keep'),
+  sharedClose: $('shared-close'),
 };
 
 const listOf = (parts) =>
@@ -313,6 +334,7 @@ function renderDesk() {
   const said = note || { text: verdict.message, tone: verdict.tone };
   el.status.textContent = said.text;
   el.status.dataset.tone = said.tone;
+  el.shareLast.hidden = !(note && note.share);
 
   el.commit.disabled = !verdict.canWrite;
   el.commit.textContent = verdict.label;
@@ -354,6 +376,7 @@ function renderSeeking() {
         `<li class="${broken ? 'is-broken' : ''}">` +
         `<span class="expr">${sumHTML(way.text)}</span>` +
         (broken ? '<span class="way-note">breaks the house rules</span>' : '') +
+        `<button type="button" class="link" data-share="${i}" aria-label="Share ${spoken(way.text)}">Share</button>` +
         `<button type="button" class="link quiet" data-remove="${i}" ` +
         `aria-label="Remove ${spoken(way.text)}">Remove</button></li>`
       );
@@ -448,7 +471,7 @@ function commit() {
   }
 
   const { found, total } = tally(state);
-  note = { text: `Written on line ${n}.`, tone: 'good' };
+  note = { text: `Written on line ${n}.`, tone: 'good', share: { kind: 'sum', n, text: result.canonical } };
   if (found === total) {
     note.text =
       state.max < LAST_LINE
@@ -606,6 +629,163 @@ function freshPage() {
   window.scrollTo({ top: 0 });
 }
 
+// ---------- sharing ----------
+
+const NAME_KEY = 'four-fours:name';
+const pageAddress = () => window.location.origin + window.location.pathname;
+const onOwnComputer = () => /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(window.location.hostname);
+
+let sharing = null; // what the share sheet is showing: { kind, ... , link, message, blob }
+let shareTicket = 0;
+
+function savedName() {
+  try {
+    return cleanName(localStorage.getItem(NAME_KEY));
+  } catch {
+    return '';
+  }
+}
+
+function openShare(what) {
+  sharing = { ...what };
+  el.shareTitle.textContent = what.kind === 'sum' ? `Share your ${what.n}` : 'Share your score';
+  el.shareName.value = savedName();
+  el.shareStatus.textContent = '';
+  el.shareLocal.hidden = !onOwnComputer();
+  el.shareSend.hidden = typeof navigator.share !== 'function';
+  renderShare();
+  el.share.showModal();
+}
+
+/** Rebuild the link, the text and the picture, for whatever name is in the box. */
+async function renderShare() {
+  if (!sharing) return;
+  const by = cleanName(el.shareName.value);
+  try {
+    localStorage.setItem(NAME_KEY, by);
+  } catch {
+    // The name just won't be remembered.
+  }
+
+  let picture;
+  if (sharing.kind === 'sum') {
+    sharing.link = sumLink(pageAddress(), sharing.n, sharing.text, by);
+    sharing.message = sumMessage(sharing.n, sharing.text, by);
+    sharing.file = `four-fours-${sharing.n}.png`;
+    picture = { kind: 'sum', n: sharing.n, text: sharing.text, by };
+    el.sharePicture.alt = sharing.message;
+  } else {
+    const score = tally(state);
+    sharing.link = scoreLink(pageAddress(), score, by);
+    sharing.message = scoreMessage(score, by);
+    sharing.file = 'four-fours-score.png';
+    picture = { kind: 'score', ...score, by };
+    el.sharePicture.alt = sharing.message;
+  }
+  el.shareLink.value = sharing.link;
+
+  shareTicket += 1;
+  const ticket = shareTicket;
+  const site = onOwnComputer() ? '' : window.location.host + window.location.pathname.replace(/\/$/, '');
+  try {
+    const blob = await drawPicture(picture, site);
+    if (ticket !== shareTicket) return;
+    if (sharing.url) URL.revokeObjectURL(sharing.url);
+    sharing.blob = blob;
+    sharing.url = URL.createObjectURL(blob);
+    el.sharePicture.src = sharing.url;
+    el.shareSave.href = sharing.url;
+    el.shareSave.download = sharing.file;
+    el.shareSave.hidden = false;
+  } catch {
+    sharing.blob = null;
+    el.shareSave.hidden = true;
+  }
+}
+
+async function copy(textToCopy, done) {
+  try {
+    await navigator.clipboard.writeText(textToCopy);
+    el.shareStatus.textContent = done;
+  } catch {
+    el.shareLink.focus();
+    el.shareLink.select();
+    el.shareStatus.textContent = 'Copying is blocked here. The link is selected, so copy it by hand.';
+  }
+}
+
+async function sendShare() {
+  if (!sharing) return;
+  const data = { title: 'Four Fours', text: sharing.message, url: sharing.link };
+  if (sharing.blob && navigator.canShare) {
+    const file = new File([sharing.blob], sharing.file, { type: 'image/png' });
+    if (navigator.canShare({ files: [file] })) data.files = [file];
+  }
+  try {
+    await navigator.share(data);
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    el.shareStatus.textContent = 'Sharing didn’t open. Copy the link instead.';
+  }
+}
+
+// ---------- opening something that was shared ----------
+
+let arrived = null;
+
+function showShared(shared) {
+  arrived = shared;
+  const who = shared.by || 'Someone';
+  el.sharedSum.classList.toggle('is-score', shared.kind === 'score');
+  el.sharedKeep.hidden = shared.kind !== 'sum';
+  el.sharedNote.textContent = '';
+
+  if (shared.kind === 'bad') {
+    el.sharedTitle.textContent = 'That link didn’t work';
+    el.sharedSum.textContent = '';
+    el.sharedNote.textContent = 'It should hold a sum with four 4s, but part of it is missing or wrong.';
+  } else if (shared.kind === 'score') {
+    el.sharedTitle.textContent = `${who} has found`;
+    el.sharedSum.textContent = `${shared.found} / ${shared.total}`;
+    const all = shared.sums > shared.found ? `, with ${shared.sums} sums in all` : '';
+    el.sharedNote.textContent = `That is ${shared.found} of the numbers from 0 to ${shared.total - 1}, each made with exactly four 4s${all}. Your page is underneath.`;
+  } else {
+    el.sharedTitle.textContent = `${who} made ${shared.n} like this`;
+    el.sharedSum.innerHTML = `<span class="shared-n">${shared.n} = </span><span class="expr">${sumHTML(shared.text)}</span>`;
+    const line = state.lines[shared.n];
+    const have = Boolean(line && line.ways.some((way) => way.text === shared.text));
+    const blocked = shared.uses.filter((id) => !state.rules[id]);
+    el.sharedKeep.disabled = have;
+    if (have) {
+      el.sharedNote.textContent = 'You already have this one on your page.';
+    } else if (blocked.length) {
+      el.sharedNote.textContent = `It uses ${listOf(blocked.map((id) => INGREDIENTS[id]))}, which your house rules don’t allow. It will be crossed out on your page until you switch that on.`;
+    }
+  }
+  el.shared.showModal();
+}
+
+function keepShared() {
+  if (!arrived || arrived.kind !== 'sum') return;
+  const { n, text: sum, uses } = arrived;
+  const grew = n > state.max;
+  if (grew) state.max = pageFor(n);
+  const line = state.lines[n] || { ways: [], shown: null };
+  line.ways.push({ text: sum, uses });
+  line.shown = null;
+  state.lines[n] = line;
+  persist();
+  el.shared.close();
+  if (grew) {
+    renderLines();
+    refreshReach();
+  }
+  updateLine(n, sum);
+  renderDesk();
+  const button = lineButton(n);
+  if (button) button.scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
+}
+
 // ---------- wiring ----------
 
 const TYPED = {
@@ -750,9 +930,33 @@ function start() {
   el.hint.addEventListener('click', giveHint);
   el.stopSeeking.addEventListener('click', () => setTarget(null));
   el.ways.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-remove]');
-    if (button) removeWay(Number(button.dataset.remove));
+    const remove = event.target.closest('[data-remove]');
+    if (remove) removeWay(Number(remove.dataset.remove));
+    const share = event.target.closest('[data-share]');
+    if (share && target !== null && state.lines[target]) {
+      const way = state.lines[target].ways[Number(share.dataset.share)];
+      if (way) openShare({ kind: 'sum', n: target, text: way.text });
+    }
   });
+
+  el.shareLast.addEventListener('click', () => {
+    if (note && note.share) openShare(note.share);
+  });
+  el.shareScore.addEventListener('click', () => openShare({ kind: 'score' }));
+  el.shareName.addEventListener('input', renderShare);
+  el.shareCopyLink.addEventListener('click', () => sharing && copy(sharing.link, 'Link copied.'));
+  el.shareCopyText.addEventListener('click', () => {
+    if (sharing) copy(`${sharing.message}\n${sharing.link}`, 'Text copied.');
+  });
+  el.shareSend.addEventListener('click', sendShare);
+  el.shareLink.addEventListener('focus', () => el.shareLink.select());
+  for (const sheet of [el.share, el.shared]) {
+    sheet.addEventListener('click', (event) => {
+      if (event.target === sheet) sheet.close(); // a click on the backdrop
+    });
+  }
+  el.sharedKeep.addEventListener('click', keepShared);
+  el.sharedClose.addEventListener('click', () => el.shared.close());
 
   el.openRules.addEventListener('click', () => {
     el.freshConfirm.hidden = true;
@@ -798,6 +1002,14 @@ function start() {
 
   // Warm the solver up so the first hint is instant.
   answersFor(state.rules, state.max);
+
+  // Someone may have arrived on a shared link. Show it, then tidy the address
+  // so that reloading the page doesn't show it again.
+  const shared = readShared(window.location.search);
+  if (shared) {
+    window.history.replaceState(null, '', window.location.pathname);
+    showShared(shared);
+  }
 }
 
 start();

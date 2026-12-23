@@ -23,6 +23,7 @@
         <p class="brief" id="brief">Make every number from 0 to 100 using exactly four 4s.</p>
         <p class="tools">
           <button type="button" class="link" id="open-rules">House rules</button>
+          <button type="button" class="link" id="share-score">Share my score</button>
           <span class="mode-note" id="mode-note" hidden>Dirac mode is on</span>
         </p>
       </header>
@@ -71,6 +72,7 @@
               <span>4</span><span>4</span><span>4</span><span>4</span>
             </p>
             <p class="status" id="status" role="status"></p>
+            <button type="button" class="link" id="share-last" hidden>Share it</button>
           </div>
 
           <ul class="ways" id="ways" hidden></ul>
@@ -145,6 +147,43 @@
           <button type="button" class="link danger" id="fresh-yes">Rub it all out</button>
           <button type="button" class="link" id="fresh-no">Keep my page</button>
         </span>
+      </div>
+    </dialog>
+
+    <dialog class="sheet" id="share" aria-labelledby="share-title">
+      <form method="dialog" class="sheet-head">
+        <h2 id="share-title">Share this sum</h2>
+        <button class="link" value="close">Done</button>
+      </form>
+      <img class="share-picture" id="share-picture" alt="" width="1200" height="630" />
+      <label class="field">
+        <span>Your name, if you want it on there</span>
+        <input type="text" id="share-name" maxlength="24" autocomplete="nickname" />
+      </label>
+      <label class="field">
+        <span>Link</span>
+        <input type="text" id="share-link" readonly />
+      </label>
+      <p class="sheet-note" id="share-local" hidden>
+        This link points at your own computer. It will work for other people once the game is
+        published.
+      </p>
+      <div class="share-actions">
+        <button type="button" class="commit" id="share-send" hidden>Share</button>
+        <button type="button" class="link" id="share-copy-link">Copy link</button>
+        <button type="button" class="link" id="share-copy-text">Copy text</button>
+        <a class="link" id="share-save" download="four-fours.png">Save picture</a>
+      </div>
+      <p class="status" id="share-status" role="status"></p>
+    </dialog>
+
+    <dialog class="sheet" id="shared" aria-labelledby="shared-title">
+      <h2 id="shared-title"></h2>
+      <p class="shared-sum" id="shared-sum"></p>
+      <p class="sheet-note" id="shared-note"></p>
+      <div class="share-actions">
+        <button type="button" class="commit" id="shared-keep">Write it on my page</button>
+        <button type="button" class="link" id="shared-close">Close</button>
       </div>
     </dialog>
 

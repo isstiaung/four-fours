@@ -22,6 +22,11 @@ line under it, and the page remembers all of them.
   Joined 4s (44), decimals (.4), repeating decimals, powers, square roots,
   factorials, double factorials, subfactorials, percent and gamma can each be
   switched off for a harder game.
+- **Sharing:** any sum can be shared as a link, a picture of its notebook line
+  and plain text, from the "Share" beside it. Whoever opens the link sees the
+  sum straight away and can write it on their own page. "Share my score" does
+  the same for the total. A name is optional; if given, it travels in the link.
+  Nothing is sent to a server: the number and the sum are in the address.
 - **Dirac mode** allows logarithms. With logs and square roots, any whole
   number can be made: stack that many square roots on a 4, then take two logs.
   It is off until you switch it on.
@@ -63,8 +68,10 @@ Progress is saved in the browser, per address. A page filled in on
     src/solver.js       finds a way to make each number, for hints
     src/format.js       draws a sum the way it is written by hand
     src/store.js        what is saved in the browser
+    src/share.js        share links and text, and reading a link someone sent
+    src/picture.js      draws the shareable picture on a canvas
     src/app.js          the page's behaviour
-    test/               tests for the parser, the arithmetic and the solver
+    test/               tests for the parser, the arithmetic, the solver and share links
 
 Sums are worked out with exact fractions, not floating point, so a near miss
 such as 4 + .4^44 is never accepted as a whole number. Every hint is checked
