@@ -653,10 +653,13 @@ const WORKED_EXAMPLE = { text: '4×4+4÷4', makes: 17 };
 
 let howtoSeen = readHowtoSeen();
 let noteKey = null; // the key whose note is showing
+let noteBy = null; // what brought it up: 'hold', 'tap', 'hover' or 'focus'
 let noteTimer = 0;
 let hoverTimer = 0;
-let hold = null; // { x, y, timer, shown }: a finger resting on a key
+let hold = null; // { id, x, y, timer, shown }: a finger resting on a key
 let skipClick = false; // the press that brought a note up types nothing
+let lastTouch = -Infinity; // when a finger or pen last did anything on the keys
+const fingers = new Set(); // the touches that are down on the keys right now
 
 function readHowtoSeen() {
   try {
@@ -689,10 +692,17 @@ function exampleHTML(eg, full = false) {
   );
 }
 
-function showKeyNote(key, staysFor = 0) {
+/**
+ * @param by  what brought the note up. A note is only put away by its own
+ *   kind of leaving: a hover note when the mouse leaves, a focus note when
+ *   focus moves on. Phones move focus and send mouse events of their own
+ *   during a long press, and those must not close a note a finger is holding.
+ */
+function showKeyNote(key, by, staysFor = 0) {
   const entry = guideFor(key.dataset.key);
   if (!entry) return;
   clearTimeout(noteTimer);
+  noteBy = by;
   const { off, examples } = guideUnder(entry, state.rules);
   const note = el.keyNote;
   note.innerHTML =
@@ -729,69 +739,111 @@ function hideKeyNote() {
   if (!noteKey) return;
   noteKey.removeAttribute('aria-describedby');
   noteKey = null;
+  noteBy = null;
   el.keyNote.hidden = true;
 }
 
-function endHold() {
-  if (!hold) return;
+/** A finger has lifted, or the browser has taken the touch away. */
+function endHold(event) {
+  if (!hold || (event && event.pointerId !== hold.id)) return;
   clearTimeout(hold.timer);
   if (hold.shown) {
+    clearTimeout(noteTimer);
     noteTimer = setTimeout(hideKeyNote, NOTE_STAYS_MS);
-    // The click that follows this press, if the browser sends one, must not type.
-    setTimeout(() => {
-      skipClick = false;
-    }, 350);
+    // skipClick stays set until the next press: some browsers send a click
+    // when a long press ends and some never do.
   }
   hold = null;
 }
 
+/**
+ * A long press makes some browsers put keyboard focus on the key. Hand it
+ * back, as a tap does, so that Enter writes the sum down and doesn't press the key.
+ * @param to  where the focus was before, if anywhere
+ */
+function giveBackFocus(to = null) {
+  const focused = document.activeElement;
+  if (!focused || !el.keys.contains(focused)) return;
+  if (to instanceof HTMLElement && to.isConnected && !el.keys.contains(to)) to.focus({ preventScroll: true });
+  else focused.blur();
+}
+
 function wireKeyNotes() {
-  // Any press puts the last note away, wherever it lands.
-  document.addEventListener('pointerdown', hideKeyNote, true);
+  // Any press puts the last note away, wherever it lands, and is a press of its own.
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      hideKeyNote();
+      skipClick = false;
+    },
+    true,
+  );
+  window.addEventListener('resize', hideKeyNote);
+
+  const byTouch = (event) => event.pointerType === 'touch' || event.pointerType === 'pen';
+  // Phones follow a touch with mouse events of their own; those are not a mouse.
+  const realMouse = (event) => event.pointerType === 'mouse' && performance.now() - lastTouch > 800;
 
   el.keys.addEventListener('pointerdown', (event) => {
     const key = event.target.closest('[data-key]');
-    skipClick = false;
+    if (hold) {
+      // a second finger: someone typing with two thumbs, not reading
+      clearTimeout(hold.timer);
+      hold = null;
+    }
     // The mouse gets its note by resting on a key; a finger gets it by holding one.
-    if (!key || event.pointerType === 'mouse') return;
-    const press = { x: event.clientX, y: event.clientY, shown: false, timer: 0 };
+    if (!key || !byTouch(event)) return;
+    lastTouch = performance.now();
+    fingers.add(event.pointerId);
+    const press = { id: event.pointerId, x: event.clientX, y: event.clientY, shown: false, timer: 0 };
     press.timer = setTimeout(() => {
       press.shown = true;
       skipClick = true;
-      showKeyNote(key);
+      showKeyNote(key, 'hold');
     }, HOLD_MS);
     hold = press;
   });
   el.keys.addEventListener('pointermove', (event) => {
     // A finger that slides away was not holding the key.
-    if (hold && !hold.shown && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 12) endHold();
+    if (!hold || hold.shown || event.pointerId !== hold.id) return;
+    if (Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 12) endHold(event);
   });
-  window.addEventListener('pointerup', endHold);
-  window.addEventListener('pointercancel', endHold);
+  for (const kind of ['pointerup', 'pointercancel']) {
+    window.addEventListener(kind, (event) => {
+      if (byTouch(event)) lastTouch = performance.now();
+      endHold(event);
+      if (fingers.delete(event.pointerId) && fingers.size === 0) giveBackFocus();
+    });
+  }
   // A long press must not bring up the browser's own menu.
   el.keys.addEventListener('contextmenu', (event) => {
-    if (hold || skipClick) event.preventDefault();
+    if (hold || skipClick || byTouch(event)) event.preventDefault();
   });
 
   el.keys.addEventListener('pointerover', (event) => {
     const key = event.target.closest('[data-key]');
-    if (!key || event.pointerType !== 'mouse' || event.buttons) return;
+    if (!key || !realMouse(event) || event.buttons) return;
     if (key.contains(event.relatedTarget)) return; // moving about inside the same key
     clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => showKeyNote(key), HOVER_MS);
+    hoverTimer = setTimeout(() => showKeyNote(key, 'hover'), HOVER_MS);
   });
   el.keys.addEventListener('pointerout', (event) => {
     const key = event.target.closest('[data-key]');
     if (!key || event.pointerType !== 'mouse' || key.contains(event.relatedTarget)) return;
-    hideKeyNote();
+    clearTimeout(hoverTimer);
+    if (noteBy === 'hover') hideKeyNote();
   });
 
   // Someone moving through the keys with Tab gets the note for the key they are on.
   el.keys.addEventListener('focusin', (event) => {
     const key = event.target.closest('[data-key]');
-    if (key && key.matches(':focus-visible')) showKeyNote(key);
+    if (!key) return;
+    if (fingers.size) giveBackFocus(event.relatedTarget); // put there by a long press, not by the keyboard
+    else if (key.matches(':focus-visible')) showKeyNote(key, 'focus');
   });
-  el.keys.addEventListener('focusout', hideKeyNote);
+  el.keys.addEventListener('focusout', () => {
+    if (noteBy === 'focus') hideKeyNote();
+  });
 }
 
 function renderGuide() {
@@ -1240,7 +1292,7 @@ function start() {
       return;
     }
     if (isOff(key)) {
-      showKeyNote(key, NOTE_STAYS_MS); // it does nothing, so say why
+      showKeyNote(key, 'tap', NOTE_STAYS_MS); // it does nothing, so say why
       return;
     }
     pressKey(key.dataset.key);
