@@ -8,7 +8,8 @@
 import { check } from './evaluate.js';
 import { completeRules } from './rules.js';
 
-const KEY = 'four-fours:v1';
+export const KEY = 'four-fours:v1';
+const MAX_SUM = 200; // longer than anything the page lets you write
 
 export const FIRST_PAGE = 100;
 export const LAST_LINE = 1000;
@@ -20,10 +21,16 @@ export function freshState() {
 
 /** A sum is only kept if it still makes its number with four 4s. */
 function validWay(text, n) {
-  if (typeof text !== 'string') return null;
-  const result = check(text);
-  if (result.state !== 'value' || result.fours !== 4 || result.integer !== n) return null;
-  return { text: result.canonical, uses: result.used };
+  if (typeof text !== 'string' || text.length > MAX_SUM) return null;
+  try {
+    const result = check(text);
+    if (result.state !== 'value' || result.fours !== 4 || result.integer !== n) return null;
+    // What gets stored is the tidied spelling, so that has to hold up too.
+    if (result.canonical !== text && check(result.canonical).integer !== n) return null;
+    return { text: result.canonical, uses: result.used };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -43,7 +50,7 @@ export function cleanPage(saved) {
   }
   for (const [key, line] of Object.entries(saved.lines || {})) {
     const n = Number(key);
-    if (!Number.isInteger(n) || n < 0 || n > LAST_LINE || !line) continue;
+    if (String(n) !== key || !Number.isInteger(n) || n < 0 || n > LAST_LINE || !line) continue;
     const seen = new Set();
     const ways = [];
     for (const way of Array.isArray(line.ways) ? line.ways : []) {
@@ -53,7 +60,10 @@ export function cleanPage(saved) {
         ways.push(valid);
       }
     }
-    const shown = ways.length ? null : validWay(line.shown && line.shown.text, n);
+    // A pencilled way stays beside the player's own (they may all be against
+    // the house rules), unless it is one of them.
+    let shown = validWay(line.shown && line.shown.text, n);
+    if (shown && seen.has(shown.text)) shown = null;
     if (ways.length || shown) {
       state.lines[n] = { ways, shown };
       state.max = Math.max(state.max, Math.ceil(n / PAGE_STEP) * PAGE_STEP);
@@ -63,13 +73,20 @@ export function cleanPage(saved) {
 }
 
 export function load() {
-  let saved;
   try {
-    saved = JSON.parse(localStorage.getItem(KEY));
+    return cleanPage(JSON.parse(localStorage.getItem(KEY))) || freshState();
   } catch {
     return freshState();
   }
-  return cleanPage(saved) || freshState();
+}
+
+/** Exactly what the browser has saved, to tell when another tab has changed it. */
+export function savedText() {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
 }
 
 // ---------- a page as a file, for backing up or moving to another device ----------

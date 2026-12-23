@@ -79,8 +79,13 @@ Progress is saved in the browser, per address. A page filled in on
     src/app.js          the page's behaviour
     test/               tests for the parser, the arithmetic, the solver and share links
 
-Sums are worked out with exact fractions, not floating point, so a near miss
-such as 4 + .4^44 is never accepted as a whole number. Every hint is checked
+Nothing counts as a whole number because it rounds to one. Sums are worked
+out with exact fractions, and roots and fractional powers are carried exactly
+too, so √(4+4) × √(4+4) is 8 and (√(4!) + 4) × (√(4!) − 4) is 8, while near
+misses such as 4^.4^44 (1.000000000000000004…) or a 4 under thirty square
+roots are refused. A log is exact when it comes to a fraction. Anything the
+arithmetic cannot follow, such as most other logs, is shown as an estimate and
+never accepted. Every hint, every saved sum and every shared link is checked
 by the same code that checks the player's own sums.
 
 ## Credits

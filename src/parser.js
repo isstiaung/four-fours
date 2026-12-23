@@ -42,8 +42,7 @@ export function normalize(text) {
     .replace(/[-\u2010-\u2015]/g, '−')
     .replace(/[[{]/g, '(')
     .replace(/[\]}]/g, ')')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\s+/g, ''); // spaces never mean anything, so `! !` and `!!` can't differ
 }
 
 const VALUE_ENDERS = new Set(['num', ')', '!', '!!', '%']);

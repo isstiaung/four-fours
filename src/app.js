@@ -2,7 +2,7 @@
 
 import { check } from './evaluate.js';
 import { normalize } from './parser.js';
-import { RULES, PRESETS } from './rules.js';
+import { RULES, PRESETS, rulesKey } from './rules.js';
 import { sumHTML, spoken, RADICAL, GAMMA } from './format.js';
 import {
   load,
@@ -11,6 +11,7 @@ import {
   tally,
   exportPage,
   mergePage,
+  savedText,
   FIRST_PAGE,
   LAST_LINE,
   PAGE_STEP,
@@ -112,10 +113,38 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const pageFor = (n) => Math.max(FIRST_PAGE, Math.ceil(n / PAGE_STEP) * PAGE_STEP);
 const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+let lastSaved = savedText(); // what the browser held when this tab last read or wrote it
+
 function persist() {
-  if (save(state) || saveWarned) return;
+  const kept = save(state);
+  lastSaved = savedText();
+  if (kept || saveWarned) return;
   saveWarned = true;
   note = { text: 'This browser isn’t saving your page, so it will be gone when you close it.', tone: 'warn' };
+}
+
+/**
+ * The game may be open in another tab, which saves to the same place. Before
+ * anything is changed here, pick up whatever that tab wrote, so that neither
+ * tab ever saves over the other's sums.
+ */
+function adoptSavedPage() {
+  const now = savedText();
+  if (now === lastSaved) return;
+  lastSaved = now;
+  const fresh = load();
+  state.lines = fresh.lines;
+  state.rules = fresh.rules;
+  state.max = fresh.max;
+  hintStep = 0;
+  hintText = '';
+  if (note && note.share) note = null;
+  if (target !== null && target > state.max) target = null;
+  renderRules();
+  renderLines();
+  renderKeys();
+  renderDesk();
+  refreshReach();
 }
 
 // ---------- the notebook ----------
@@ -203,6 +232,7 @@ function setTarget(n) {
   target = n;
   hintStep = 0;
   hintText = '';
+  note = null;
   for (const m of [old, n]) {
     if (m === null) continue;
     const button = lineButton(m);
@@ -247,8 +277,13 @@ function judge() {
   } else if (result.fours > 4) {
     verdict.message = `That uses ${COUNT_WORDS[result.fours] || result.fours} 4s. Only four are allowed.`;
     verdict.tone = 'warn';
-  } else if (result.integer === null) {
+  } else if (result.kind === 'unchecked') {
+    verdict.message = 'Four 4s, but that can’t be checked exactly, so it can’t go on the page.';
+  } else if (result.kind !== 'whole') {
     verdict.message = 'Four 4s, but not a whole number.';
+  } else if (result.integer === null) {
+    // a whole number too long to hold: far off one end of the page
+    verdict.message = result.display.includes('−') ? 'Below zero. The page starts at 0.' : `The page stops at ${LAST_LINE}.`;
   } else if (result.integer < 0) {
     verdict.message = 'Below zero. The page starts at 0.';
   } else if (result.integer > LAST_LINE) {
@@ -509,6 +544,7 @@ function removeWay(index) {
   const line = state.lines[n];
   line.ways.splice(index, 1);
   if (!line.ways.length && !line.shown) delete state.lines[n];
+  note = null;
   persist();
   updateLine(n);
   renderDesk();
@@ -537,7 +573,12 @@ async function giveHint() {
   }, 150);
   let answers;
   try {
-    answers = await answersFor(state.rules, state.max);
+    // Ask again if the house rules or the page changed while it was thinking.
+    let asked;
+    do {
+      asked = `${rulesKey(state.rules)}:${state.max}`;
+      answers = await answersFor(state.rules, state.max);
+    } while (asked !== `${rulesKey(state.rules)}:${state.max}`);
   } finally {
     clearTimeout(thinking);
     el.hint.disabled = false;
@@ -712,6 +753,8 @@ function openShare(what) {
   el.shareStatus.textContent = '';
   el.shareLocal.hidden = !onOwnComputer();
   el.shareSend.hidden = typeof navigator.share !== 'function';
+  el.sharePicture.removeAttribute('src'); // not the last thing that was shared
+  el.shareSave.hidden = true;
   renderShare();
   el.share.showModal();
 }
@@ -757,7 +800,9 @@ async function renderShare() {
     el.shareSave.download = sharing.file;
     el.shareSave.hidden = false;
   } catch {
+    if (ticket !== shareTicket) return;
     sharing.blob = null;
+    el.sharePicture.removeAttribute('src');
     el.shareSave.hidden = true;
   }
 }
@@ -830,7 +875,7 @@ function keepShared() {
   const grew = n > state.max;
   if (grew) state.max = pageFor(n);
   const line = state.lines[n] || { ways: [], shown: null };
-  line.ways.push({ text: sum, uses });
+  if (!line.ways.some((way) => way.text === sum)) line.ways.push({ text: sum, uses });
   line.shown = null;
   state.lines[n] = line;
   persist();
@@ -953,6 +998,18 @@ function start() {
   renderKeys();
   renderLines();
   renderDesk();
+
+  // Pick up another tab's changes as they happen, when this tab comes back
+  // into view, and in any case before anything the player does here.
+  window.addEventListener('storage', adoptSavedPage);
+  window.addEventListener('pageshow', adoptSavedPage);
+  window.addEventListener('focus', adoptSavedPage);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) adoptSavedPage();
+  });
+  for (const kind of ['pointerdown', 'keydown', 'change', 'paste']) {
+    window.addEventListener(kind, adoptSavedPage, true);
+  }
 
   document.addEventListener('keydown', onKeydown);
   document.addEventListener('paste', onPaste);

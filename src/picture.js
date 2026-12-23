@@ -35,7 +35,12 @@ async function fontsReady() {
 //
 // Every piece is a box: { w, asc, desc, draw(x, y) } where y is the baseline.
 
-function layoutSum(ctx, tree, size) {
+/**
+ * @param {boolean} inPieces  false: one box for the whole sum. true: a list of
+ *   boxes it can be broken between, each later one starting with its sign, so
+ *   a long sum can carry on to the next line the way it would by hand.
+ */
+function layoutSum(ctx, tree, size, inPieces = false) {
   const word = (str, scale = 1, font = HAND) => {
     const px = size * scale;
     ctx.font = `400 ${px}px ${font}`;
@@ -204,7 +209,30 @@ function layoutSum(ctx, tree, size) {
     }
   }
 
-  return build(tree);
+  if (!inPieces) return build(tree);
+
+  // Break only at the loosest signs: between the terms of a sum, and between
+  // the factors of each term. Never inside brackets, a root or a power.
+  const breakable = (node, signs) => node.type === 'bin' && !node.implicit && signs.includes(node.op);
+  const split = (node, signs) => {
+    const parts = [];
+    let rest = node;
+    while (breakable(rest, signs)) {
+      parts.unshift({ sign: rest.op, node: rest.b });
+      rest = rest.a;
+    }
+    parts.unshift({ sign: null, node: rest });
+    return parts;
+  };
+  const pieces = [];
+  for (const term of split(tree, '+−')) {
+    split(term.node, '×÷').forEach((factor, i) => {
+      const sign = i === 0 ? term.sign : factor.sign;
+      const box = build(factor.node);
+      pieces.push(sign ? row(word(sign), gap(size * 0.16), box) : box);
+    });
+  }
+  return pieces.map((box) => ({ box, join: gap(size * 0.16) }));
 }
 
 // ---------- the card ----------
@@ -273,37 +301,95 @@ function tick(ctx, x, y, size) {
   ctx.stroke();
 }
 
-function drawSum(ctx, { n, text, by }) {
-  const marginX = 232;
-  const lines = [200, 330, 460, 550];
-  rules(ctx, lines, marginX);
+const PAGE_TOP = 200;
+const PAGE_FOOT = 550;
+const FULL_PITCH = 130; // the gap between ruled lines when there is room to spare
+const FULL_SIZE = 88;
+const ONE_LINE_AT_LEAST = 60; // below this, a sum reads better carried onto a second line
+const MOST_LINES = 3;
 
-  const baseline = lines[1] - 22;
-  ctx.fillStyle = COLOUR.graphite;
-  ctx.font = `400 88px ${HAND}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(String(n), marginX - 22, baseline);
-  ctx.textAlign = 'left';
-  ctx.fillText('=', marginX + 26, baseline);
+/** Fill lines of at most `room` with the pieces, or null if one piece is too wide by itself. */
+function fillLines(pieces, room) {
+  const lines = [];
+  let line = null;
+  for (const { box, join } of pieces) {
+    if (box.w > room) return null;
+    if (line && line.w + join.w + box.w <= room) {
+      line.boxes.push(join, box);
+      line.w += join.w + box.w;
+    } else {
+      line = { boxes: [box], w: box.w };
+      lines.push(line);
+    }
+  }
+  return lines;
+}
 
-  const left = marginX + 122;
-  const room = WIDTH - 60 - 110 - left;
-  const tree = parse(text);
-  ctx.fillStyle = COLOUR.ink;
-  let size = 88;
+/**
+ * How to write the sum: on one line if that is still a good size, otherwise
+ * on as many lines as keeps the writing biggest. The ruled lines close up to
+ * make room for more rows.
+ */
+function arrangeSum(ctx, tree, room, hasName) {
+  let best = null;
+  for (let count = 1; count <= MOST_LINES; count += 1) {
+    const rows = count + (hasName ? 1 : 0);
+    const pitch = rows <= 2 ? FULL_PITCH : Math.floor((PAGE_FOOT - PAGE_TOP) / rows);
+    const largest = Math.round((FULL_SIZE * pitch) / FULL_PITCH);
+    for (let size = largest; size >= 20; size -= 2) {
+      const lines = fillLines(layoutSum(ctx, tree, size, true), room);
+      if (!lines || lines.length > count) continue;
+      if (!best || size > best.size) best = { size, lines, pitch };
+      break;
+    }
+    if (best && best.lines.length === 1 && best.size >= ONE_LINE_AT_LEAST) break;
+  }
+  if (best) return best;
+  // Nowhere sensible to break it and too long for any line: one line, as small as it takes.
+  let size = 20;
   let box = layoutSum(ctx, tree, size);
-  if (box.w > room) {
-    size = Math.max(30, Math.floor((size * room) / box.w));
+  while (box.w > room && size > 8) {
+    size = Math.max(8, Math.floor((size * room) / box.w) - 1);
     box = layoutSum(ctx, tree, size);
   }
+  return { size, lines: [{ boxes: [box], w: box.w }], pitch: FULL_PITCH };
+}
+
+function drawSum(ctx, { n, text, by }) {
+  const marginX = 232;
+  const left = marginX + 122;
+  const room = WIDTH - 60 - 110 - left;
+  const { size, lines, pitch } = arrangeSum(ctx, parse(text), room, Boolean(by));
+
+  const ruled = [];
+  for (let y = PAGE_TOP; y <= PAGE_FOOT + 2; y += pitch) ruled.push(y);
+  if (ruled[ruled.length - 1] < PAGE_FOOT - 20) ruled.push(PAGE_FOOT);
+  rules(ctx, ruled, marginX);
+
+  const scale = pitch / FULL_PITCH;
+  const baseline = (row) => PAGE_TOP + (row + 1) * pitch - 22 * scale;
+  ctx.fillStyle = COLOUR.graphite;
+  ctx.font = `400 ${FULL_SIZE * scale}px ${HAND}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(String(n), marginX - 22, baseline(0));
+  ctx.textAlign = 'left';
+  ctx.fillText('=', marginX + 26, baseline(0));
+
   ctx.fillStyle = COLOUR.ink;
-  box.draw(left, baseline);
-  tick(ctx, WIDTH - 60 - 84, baseline - 2, 70);
+  lines.forEach((line, row) => {
+    let x = left;
+    for (const box of line.boxes) {
+      box.draw(x, baseline(row));
+      x += box.w;
+    }
+  });
+  // the tick goes at the end of the working, as it would in an exercise book
+  tick(ctx, WIDTH - 60 - 84, baseline(lines.length - 1) - 2, 70 * scale);
 
   if (by) {
     ctx.fillStyle = COLOUR.graphite;
-    ctx.font = `400 46px ${HAND}`;
-    ctx.fillText(`found by ${by}`, left, lines[2] - 24);
+    ctx.font = `400 ${Math.max(34, 46 * scale)}px ${HAND}`;
+    ctx.fillText(`found by ${by}`, left, baseline(lines.length) - 2 * scale);
   }
 }
 

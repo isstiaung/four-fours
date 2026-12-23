@@ -40,6 +40,8 @@ test('a link is letters, digits and dots only, so chat apps keep all of it', () 
 
 test('a sum that does not make its number is refused', () => {
   assert.deepEqual(readShared('?n=17&s=4p4p4p4'), { kind: 'bad' }); // that is 16
+  assert.deepEqual(readShared('?n=1&s=4e.4e44'), { kind: 'bad' }); // 1.000000000000000004…, not 1
+  assert.deepEqual(readShared(`?n=49&s=44p4p${'s'.repeat(31)}4`), { kind: 'bad' }); // 31 roots is not 1
   assert.deepEqual(readShared('?n=8&s=4p4'), { kind: 'bad' }); // only two 4s
   assert.deepEqual(readShared('?n=16&s=4p4p4p'), { kind: 'bad' }); // unfinished
   assert.deepEqual(readShared('?n=16&s=<script>'), { kind: 'bad' });
@@ -67,12 +69,16 @@ test('names are trimmed, shortened and stripped of markup', () => {
   assert.equal(cleanName('x'.repeat(60)).length, 24);
   assert.equal(cleanName(null), '');
   assert.equal(readShared('?n=16&s=4p4p4p4&by=%3Cimg%3E').by, 'img');
+  assert.equal(cleanName(`${'a'.repeat(23)}😀😀`), `${'a'.repeat(23)}😀`, 'an emoji is never cut in half');
+  assert.equal(cleanName('\u202Eevil\u202C Asha\u200B'), 'evil Asha', 'no hidden reordering characters');
+  assert.equal(cleanName('\ud83d lone'), 'lone');
 });
 
 test('the text version reads like a sum', () => {
   assert.equal(plainSum('4×4+4÷4'), '4 × 4 + 4 ÷ 4');
   assert.equal(plainSum('−4+(−4+4)×4'), '−4 + (−4 + 4) × 4');
   assert.equal(plainSum('L4(4×4)+4'), 'log_4(4 × 4) + 4');
+  assert.equal(plainSum('4×−4+4^−4'), '4 × −4 + 4^−4');
   assert.equal(sumMessage(17, '4×4+4÷4', 'Asha'), '17 = 4 × 4 + 4 ÷ 4, using exactly four 4s. Found by Asha.');
   assert.equal(sumMessage(17, '4×4+4÷4', ''), '17 = 4 × 4 + 4 ÷ 4, using exactly four 4s.');
   assert.equal(
@@ -83,4 +89,11 @@ test('the text version reads like a sum', () => {
     scoreMessage({ found: 3, total: 101, sums: 3 }, 'Asha'),
     'Asha has found 3 of the 101 numbers from 0 to 100 using exactly four 4s.',
   );
+});
+
+test('a link built to be slow is answered quickly', () => {
+  const code = 'l4o4p.4ce44q'.repeat(16); // sixteen logs that are each a hair off a whole number
+  const started = performance.now();
+  assert.deepEqual(readShared(`?n=1&s=${code}`), { kind: 'bad' });
+  assert.ok(performance.now() - started < 250);
 });

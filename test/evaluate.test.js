@@ -134,7 +134,7 @@ test('mistakes get an explanation', () => {
   assert.match(check('√(4−44)').message, /square root/);
   assert.match(check('4.4!').message, /whole number/);
   assert.match(check('4)').message, /no \(/);
-  assert.match(check('4 4').message, /sign/);
+  assert.match(check('4!4').message, /sign/);
   assert.match(check('4+×4').message, /odd place/);
   assert.match(check('4…').message, /decimal/);
   assert.match(check('(4−4)^(4−4)').message, /0 to the power 0/);
@@ -142,7 +142,7 @@ test('mistakes get an explanation', () => {
 });
 
 test('typed shortcuts become the canonical symbols', () => {
-  assert.equal(normalize('4 * 4 - 4 / 4'), '4 × 4 − 4 ÷ 4');
+  assert.equal(normalize('4 * 4 - 4 / 4'), '4×4−4÷4');
   assert.equal(canonical('4 * 4 - 4 / 4'), '4×4−4÷4');
   assert.equal(canonical('sqrt(4) x 4!'), '√(4)×4!');
   assert.equal(canonical('.4... + !4'), '.4…+!4');
@@ -169,7 +169,7 @@ test('Dirac’s trick: n square roots make n, exactly', () => {
     const result = check(dirac(n));
     assert.equal(result.integer, n);
     assert.equal(result.fours, 4);
-    assert.ok(result.value.exact, `${n} roots should be worked out exactly`);
+    assert.equal(result.kind, 'whole', `${n} roots should be worked out exactly`);
   }
 });
 
@@ -191,4 +191,76 @@ test('logs are blocked until Dirac mode is on', () => {
   assert.deepEqual(off.blocked, ['log']);
   assert.match(off.blockedMessage, /Dirac mode/);
   assert.deepEqual(check('L4(4×4)+4−4', { ...defaultRules(), log: true }).blocked, []);
+});
+
+test('a near miss is never rounded to a whole number', () => {
+  // each of these is within a hair of a whole number, and is not one
+  const nearly = {
+    '4^.4^44': 'irrational', // 1.000000000000000004…
+    '√(4+.4^44)': 'irrational',
+    [`44+4+${'√'.repeat(31)}4`]: 'irrational', // enough roots on a 4 looks like 1
+    [`${'√'.repeat(60)}4+4+4+4`]: 'irrational',
+    '4%^4^4.4': 'unchecked', // underflows to 0 in floating point
+    'L4(4+.4%^4!)': 'unchecked',
+    '4^L4(4!+4%%%%%%%%%)': 'unchecked',
+    '.4^.4^44+4': 'irrational',
+  };
+  for (const [sum, kind] of Object.entries(nearly)) {
+    const result = check(sum);
+    assert.equal(result.state, 'value', sum);
+    assert.equal(result.integer, null, sum);
+    assert.equal(result.kind, kind, sum);
+  }
+});
+
+test('roots that come back to a whole number are followed exactly', () => {
+  const sums = {
+    '√(4+4)×√(4+4)−4−4': 0,
+    '(√(4+4))^√4+4+4': null, // five 4s, but still exact
+    '(√(4!)+√4)×(√(4!)−√4)': 20, // difference of two squares
+    '(√(4!)+4)×(√(4!)−4)': 8,
+    '(√(4!)+4)÷(√(4!)+4)': 1,
+    '(√(4+4)^√4)!!+4': 388,
+    '(4^.4)^(4÷.4)': 256,
+    '(−√(4!))^4÷4!': 24,
+    '(4÷4)^√(4!)+4': null,
+    '(4−4)×√(4!)×4': 0,
+  };
+  for (const [sum, n] of Object.entries(sums)) {
+    const result = check(sum);
+    assert.equal(result.kind, 'whole', sum);
+    if (n !== null) assert.equal(result.integer, n, sum);
+  }
+  assert.equal(check('√(4+4)+4').kind, 'irrational');
+  assert.equal(check('4.4+4').kind, 'fraction');
+  assert.equal(check('44^44').kind, 'whole'); // whole, but too big to be a line
+  assert.equal(check('44^44').integer, null);
+});
+
+test('a log is exact when it is a fraction and unchecked when it is not', () => {
+  assert.equal(check('L(√4)(4^4)+4').integer, 12);
+  assert.equal(check('L(4^4)(4)').display, '0.25');
+  assert.equal(check('L(.4…)(.4…)+4+4').integer, 9);
+  assert.equal(check('L4(4!)×L(4!)(4)').kind, 'unchecked'); // really 1, but not provable here
+  assert.equal(check('(4−4)×L4(4!)').integer, 0);
+});
+
+test('awkward sums are answered quickly', () => {
+  const slow = ['L4(4+.4%^44)'.repeat(16), `${'√'.repeat(180)}4`, '(.4…^.4…)^(.4…^.4…)^.4…', '4!!^.4^4!!^.4'];
+  for (const sum of slow) {
+    const started = performance.now();
+    check(sum);
+    assert.ok(performance.now() - started < 250, `${sum.slice(0, 30)} took too long`);
+  }
+});
+
+test('spaces never change what a sum means', () => {
+  // these used to be read one way and stored another
+  assert.equal(check('((4+4+4)÷4)! !').integer, 3); // a double factorial, not 720
+  assert.equal(check('((4+4+4)÷4)! !').canonical, '((4+4+4)÷4)!!');
+  assert.equal(check('L4 4+4−4').state, 'error'); // L44 with nothing to take the log of
+  for (const sum of ['4 + 4 × 4 − 4', ' 44 ÷ .4 4 ', '4 ! + 4 !! − √ 4 × 4']) {
+    const result = check(sum);
+    assert.equal(check(result.canonical).integer, result.integer, sum);
+  }
 });

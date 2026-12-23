@@ -75,3 +75,29 @@ test('whatever the browser saved is cleaned the same way', () => {
   assert.equal(page.rules.sqrt, false);
   assert.equal(page.rules.factorial, true);
 });
+
+test('a pencilled way survives beside sums that break the house rules', () => {
+  const page = cleanPage({
+    lines: {
+      2: { ways: [{ text: '4÷4+4÷4' }], shown: { text: '(4+4)÷√(4×4)' } },
+      3: { ways: [{ text: '(4+4+4)÷4' }], shown: { text: '(4+4+4)÷4' } },
+    },
+  });
+  assert.equal(page.lines[2].shown.text, '(4+4)÷√(4×4)');
+  assert.equal(page.lines[3].shown, null, 'not when it is one of the player’s own');
+});
+
+test('odd keys, spaced-out sums and enormous sums in a saved page are dealt with', () => {
+  const page = cleanPage({
+    lines: {
+      '16.0': { ways: [{ text: '4+4+4+4' }] },
+      '1.6e1': { ways: [{ text: '4×4+4−4' }] },
+      '': { ways: [{ text: '44−44' }] },
+      16: { ways: [{ text: '4 + 4 + 4 + 4' }, { text: '('.repeat(200000) }] },
+      720: { ways: [{ text: '((4+4+4)÷4)! !' }] },
+      1: { ways: [{ text: 'L4 4+4−4' }, { text: '4^.4^44' }] },
+    },
+  });
+  assert.deepEqual(Object.keys(page.lines), ['16']);
+  assert.deepEqual(page.lines[16].ways.map((way) => way.text), ['4+4+4+4']);
+});

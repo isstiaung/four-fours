@@ -47,12 +47,17 @@ export function decodeSum(code) {
   return text;
 }
 
+// Control characters, the invisible ones that reorder or hide text, and markup.
+const UNWANTED = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff<>]/g;
+const HALF_CHARACTER = /^[\ud800-\udfff]$/;
+
 export function cleanName(name) {
-  return String(name ?? '')
-    .replace(/[\u0000-\u001f\u007f<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const tidy = String(name ?? '').replace(UNWANTED, '').replace(/\s+/g, ' ').trim();
+  // Counted in whole characters, so an emoji is never cut in half.
+  return [...tidy]
+    .filter((ch) => !HALF_CHARACTER.test(ch))
     .slice(0, MAX_NAME)
+    .join('')
     .trim();
 }
 
@@ -108,12 +113,15 @@ export function readShared(search) {
 
 /** A sum as plain text someone can read in a message: 4 × 4 + 4 ÷ 4 */
 export function plainSum(text) {
-  return text
-    .replace(/L/g, 'log_')
-    .replace(/([+−×÷])/g, ' $1 ')
-    .replace(/(^|\() − /g, '$1−')
-    .replace(/\s+/g, ' ')
-    .trim();
+  let out = '';
+  let last = '';
+  for (const ch of text) {
+    // A sign straight after another sign or an opening bracket belongs to the number.
+    const joins = '+−×÷'.includes(ch) && last !== '' && !'(+−×÷^'.includes(last);
+    out += joins ? ` ${ch} ` : ch === 'L' ? 'log_' : ch;
+    last = ch;
+  }
+  return out;
 }
 
 export function sumMessage(n, text, by) {
