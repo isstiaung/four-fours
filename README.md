@@ -53,13 +53,14 @@ Tests use Node's built-in runner:
 
     npm test
 
-## Putting it on GitHub Pages
+## Where it lives
 
-The site is plain static files, so it deploys straight from the branch:
+Play it at [4444.isstiaung.me](https://4444.isstiaung.me/).
 
-1. The repository has to be public (or the account on a paid plan).
-2. On GitHub: Settings → Pages → Build and deployment → Deploy from a branch →
-   `main`, folder `/ (root)`.
+The site is plain static files, served by GitHub Pages straight from the
+`main` branch (Settings → Pages → Deploy from a branch → `main`, folder
+`/ (root)`). The `CNAME` file sets the address, which points at GitHub with a
+`CNAME` DNS record for `4444` → `isstiaung.github.io`.
 
 Progress is saved in the browser, per address. A page filled in on
 `localhost` does not follow you to the published site.
@@ -94,3 +95,8 @@ by the same code that checks the player's own sums.
   Type Foundry; printed text is [Andika](https://fonts.google.com/specimen/Andika)
   by SIL International. Both are under the SIL Open Font License; the licence
   texts are in `fonts/`.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The fonts keep their own, the SIL
+Open Font License.
