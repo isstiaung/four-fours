@@ -65,6 +65,9 @@ The site is plain static files, served by GitHub Pages straight from the
 `/ (root)`). The `CNAME` file sets the address, which points at GitHub with a
 `CNAME` DNS record for `4444` → `isstiaung.github.io`.
 
+`main` only changes through a pull request. Each one runs the tests, and they
+must pass before it can be merged. Merging is what publishes the site.
+
 Progress is saved in the browser, per address. A page filled in on
 `localhost` does not follow you to the published site.
 
