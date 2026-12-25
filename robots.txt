@@ -1,0 +1,5 @@
+# Search engines are welcome.
+User-agent: *
+Allow: /
+
+Sitemap: https://4444.isstiaung.me/sitemap.xml
