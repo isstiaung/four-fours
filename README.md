@@ -35,6 +35,11 @@ line under it, and the page remembers all of them.
   and "Load a page from a file" adds a saved page to the one in front of you
   without removing anything. That is also how to carry a page from one device,
   or one address, to another.
+- **No signal needed:** once the game has been opened with a connection, it
+  opens without one. It can also be put on a phone's home screen ("Add to Home
+  Screen") and opened like an app. On an iPhone the home-screen app keeps a
+  page of its own, apart from Safari's; "Save my page to a file" carries a page
+  from one to the other.
 - **Dirac mode** allows logarithms. With logs and square roots, any whole
   number can be made: stack that many square roots on a 4, then take two logs.
   It is off until you switch it on.
@@ -75,6 +80,52 @@ must pass before it can be merged. Merging is what publishes the site.
 Progress is saved in the browser, per address. A page filled in on
 `localhost` does not follow you to the published site.
 
+## Offline
+
+`sw.js` is a service worker that keeps one copy of the game's files, for when
+there is no signal. It always asks the network first, and only uses its copy
+when the network fails, answers with a server error, or takes more than four
+seconds. So a release reaches everyone as it does without a worker, and the
+copy only ever matters when there would otherwise be no page at all.
+
+Two rules keep the copy honest, and both are in the comments at the top of
+`sw.js`: the copy is always one release, whole, and so is every page.
+
+**After changing any file the game loads, run `npm run offline`.** It writes
+the list of kept files into `sw.js`, with a fingerprint of each, and that
+change to `sw.js` is what tells browsers there is a release to fetch. `npm
+test` fails when the list is out of date, so a pull request cannot be merged
+without it. If two pull requests both change the game, the second will
+conflict in that list: run `npm run offline` again to settle it.
+
+On your own computer the worker stays out of the way, because it would
+outlive the server and answer for whatever runs on that port next. To try
+offline play locally, open http://localhost:4444/?offline.
+
+`tools/offline-in-browser.cjs` tries all of this in a real browser, against
+a server that can go down, answer with errors, crawl, or serve half a release.
+It needs [Playwright](https://playwright.dev), which this repo does not
+install, so it is run by hand and not by the pull request check.
+
+A worker cannot be taken back once browsers have it: they keep the last one
+they were given, and a bad one is only mended by releasing a better one.
+**Never delete `sw.js`.** To switch offline play off, in one pull request:
+
+1. Copy `tools/sw-retire.js` over `sw.js`. It takes the place of the worker
+   browsers have, throws its copy away and removes itself.
+2. Set `OFFLINE` to `false` in `src/app.js`. The page then stops asking for a
+   worker, and removes the one it finds and its copy by itself. That second
+   way matters: a browser can put off letting a new worker take over from a
+   busy old one, and the page doesn't wait for it.
+
+Leave both in place for as long as a browser with the old worker might come
+back. The tests know about this state and still pass in it.
+
+Saved pages are read by whichever release is open, and with no signal that can
+be an older one than the release that last saved. A change to how pages are
+saved has to stay readable by the release before it, or use a new name in
+`src/store.js`.
+
 ## How it is put together
 
     index.html          the page
@@ -88,6 +139,8 @@ Progress is saved in the browser, per address. A page filled in on
     src/share.js        share links and text, and reading a link someone sent
     src/picture.js      draws the shareable picture on a canvas
     src/app.js          the page's behaviour
+    sw.js               keeps a copy of the game for when there is no signal
+    tools/              the list of kept files, the off switch, the browser test
     test/               tests for the parser, the arithmetic, the solver and share links
 
 Nothing counts as a whole number because it rounds to one. Sums are worked
