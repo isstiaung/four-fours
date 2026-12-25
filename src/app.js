@@ -1236,6 +1236,46 @@ function onEditorPointer(event) {
   }
 }
 
+// Offline play. To switch it off, see "Offline" in the README: this line is half of it.
+const OFFLINE = true;
+
+/**
+ * Hand the game's files to a worker (sw.js) that keeps a copy for when there
+ * is no signal. On your own computer it only starts at /?offline, because a
+ * worker outlives the server and would answer for whatever runs on that port next.
+ */
+function keepForOffline() {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return;
+  if (!OFFLINE) {
+    forgetOffline();
+    return;
+  }
+  if (onOwnComputer() && !new URLSearchParams(window.location.search).has('offline')) return;
+  const register = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
+}
+
+/**
+ * Offline play has been switched off: remove the worker an earlier release
+ * left in this browser, and its copy. The worker that replaces it (see
+ * tools/sw-retire.js) does the same, but only once the old one steps aside,
+ * which a browser can put off for minutes. This doesn't wait for that.
+ */
+function forgetOffline() {
+  const here = new URL('./', window.location.href).href;
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((all) => all.filter((one) => one.scope === here).forEach((one) => one.unregister()))
+    .catch(() => {});
+  if ('caches' in window) {
+    window.caches
+      .keys()
+      .then((names) => names.filter((name) => name.startsWith('four-fours-')).forEach((name) => window.caches.delete(name)))
+      .catch(() => {});
+  }
+}
+
 function start() {
   el.date.textContent = new Date().toLocaleDateString(undefined, {
     day: 'numeric',
@@ -1387,6 +1427,8 @@ function start() {
 
   // Warm the solver up so the first hint is instant.
   answersFor(state.rules, state.max);
+
+  keepForOffline();
 
   // Someone may have arrived on a shared link. Show it, then tidy the address
   // so that reloading the page doesn't show it again.

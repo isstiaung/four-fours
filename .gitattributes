@@ -1,0 +1,4 @@
+# The offline worker checks files byte for byte, so every checkout must hold the same bytes.
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
