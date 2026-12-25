@@ -26,9 +26,9 @@
 // The files to keep, with the SHA-256 of each. `npm run offline` writes this
 // block, and `npm test` fails when it is out of date.
 // offline:list:start
-const BUILD = '0317a9a6ae1d';
+const BUILD = '255f15fb8c5c';
 const FILES = {
-  './': '0bedff2991f7033cf4abd9a0e6f321125fb29809ef21beff480694c6d60b6cef',
+  './': 'c9ca01b357bcc59d9978c5a74a40a2cb4291485cdfe20fd5252e22f6ed1d9478',
   'styles.css': '9597efad09e92e04a3ac294c066e9f469af19dedf23a2b13dedd1acb5fa9707d',
   'favicon.svg': '66148a6f66f1dcc43cafb555678c25d983bcfe0ddd722a9f1193c1b6756b5930',
   'manifest.webmanifest': '733d3d4ff54eac78afc0566e29c44af69a2d382915e48afd9c2cab91e99fe54c',

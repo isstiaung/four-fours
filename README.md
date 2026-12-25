@@ -74,6 +74,11 @@ Search engines are invited in: `robots.txt` allows everything and points at
 `sitemap.xml`, which lists the one page. The canonical link in `index.html`
 tells them that a shared sum or score is that same page, not a page of its own.
 
+A link pasted into a chat shows a title, a line of description and a picture
+(`icons/link-preview.png`), from the `og:` tags in `index.html`. Every link
+shows that same card, a shared sum included: the page is plain files, so it
+cannot put the sum itself in the preview.
+
 `main` only changes through a pull request. Each one runs the tests, and they
 must pass before it can be merged. Merging is what publishes the site.
 
