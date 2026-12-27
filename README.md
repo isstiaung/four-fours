@@ -13,6 +13,12 @@ The page is a ruled notebook. Write a sum with four 4s and it goes on the line
 for whatever it makes. Every different way you find for a number gets its own
 line under it, and the page remembers all of them.
 
+A 51-second look at the game, with no sound: picking line 76, asking for a
+nudge, writing two ways to make it, sharing one with a link, and switching off
+factorials so that every sum using one is crossed out.
+
+https://github.com/user-attachments/assets/0b51defa-d076-451f-baaa-102a1e0ea891
+
 - **Your sums** are in blue ink, with a red tick.
 - **Hints** come in three steps: whether it can be done, which operations one
   way uses, and finally a way pencilled in. A pencilled line only counts once
